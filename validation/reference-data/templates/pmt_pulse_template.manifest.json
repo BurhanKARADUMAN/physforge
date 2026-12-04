@@ -1,0 +1,42 @@
+{
+  "dataset_id": "template_pmt_single_pulse",
+  "module": "signal-chain",
+  "status": "template",
+  "provenance": {
+    "operator": "Burhan Karaduman",
+    "institution": "Department of Physics, Middle East Technical University (ODTU)",
+    "acquired_utc": "2026-12-04T00:00:00Z",
+    "license": "Apache-2.0",
+    "notes": "Format verification template only; replace with real oscilloscope capture and set status='experimental'."
+  },
+  "instrument": {
+    "model": "Template Oscilloscope (1 GS/s)",
+    "sample_rate_hz": 1000000000.0,
+    "tia_feedback_ohm": 1000.0,
+    "calibration_units": "s, V"
+  },
+  "expected_observables": {
+    "baseline_rms_mv": {
+      "target": 0.28,
+      "tolerance": 0.15,
+      "unit": "mV"
+    },
+    "peak_voltage_mv": {
+      "target": 116.5,
+      "tolerance": 3.0,
+      "unit": "mV"
+    },
+    "integrated_charge_pc": {
+      "target": 2.0,
+      "tolerance": 0.05,
+      "unit": "pC"
+    },
+    "rise_time_10_90_ns": {
+      "target": 2.35,
+      "tolerance": 0.45,
+      "unit": "ns"
+    }
+  },
+  "data_file": "pmt_pulse_template.csv",
+  "sha256": "10feb3f10b4e77a9a3bbeed4e44315c0a958aa81b80d17ce78b76f260b4d8906"
+}

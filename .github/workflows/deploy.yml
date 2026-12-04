@@ -42,7 +42,9 @@ jobs:
         run: cargo test --workspace
 
       - name: Run independent numerical validation suite (Python)
-        run: python3 validation/run_numerical_validation.py
+        run: |
+          python3 validation/run_numerical_validation.py
+          python3 validation/run_level5_validation.py --validate-templates
 
       - name: Run JavaScript & VS Code extension tests (Node.js)
         run: node --test tests/js/*.test.mjs

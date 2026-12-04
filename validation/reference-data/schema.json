@@ -1,0 +1,58 @@
+{
+  "$schema": "[https://json-schema.org/draft/2020-12/schema](https://json-schema.org/draft/2020-12/schema)",
+  "title": "PhysForge Level 5 Experimental Validation Dataset Manifest",
+  "type": "object",
+  "required": [
+    "dataset_id",
+    "module",
+    "status",
+    "data_file",
+    "sha256",
+    "provenance",
+    "instrument",
+    "expected_observables"
+  ],
+  "properties": {
+    "dataset_id": { "type": "string", "minLength": 3 },
+    "module": {
+      "type": "string",
+      "enum": ["signal-chain", "daq-dsp", "optical-reader", "reconstruction", "uncertainty-graph"]
+    },
+    "status": { "type": "string", "enum": ["experimental", "template"] },
+    "data_file": { "type": "string" },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "provenance": {
+      "type": "object",
+      "required": ["operator", "institution", "acquired_utc", "license"],
+      "properties": {
+        "operator": { "type": "string" },
+        "institution": { "type": "string" },
+        "acquired_utc": { "type": "string" },
+        "license": { "type": "string" },
+        "notes": { "type": "string" }
+      }
+    },
+    "instrument": {
+      "type": "object",
+      "required": ["model", "sample_rate_hz"],
+      "properties": {
+        "model": { "type": "string" },
+        "sample_rate_hz": { "type": "number", "exclusiveMinimum": 0 },
+        "tia_feedback_ohm": { "type": "number", "exclusiveMinimum": 0 },
+        "calibration_units": { "type": "string" }
+      }
+    },
+    "expected_observables": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["target", "tolerance"],
+        "properties": {
+          "target": { "type": "number" },
+          "tolerance": { "type": "number", "minimum": 0 },
+          "unit": { "type": "string" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,97 @@
+{
+  "suite": "PhysForge Level 5 Experimental Validation Harness",
+  "level5_verified": false,
+  "level5_status": "pending_real_hardware_data",
+  "experimental_datasets_count": 0,
+  "experimental_passed_count": 0,
+  "template_checks_passed": true,
+  "experimental_results": [],
+  "template_results": [
+    {
+      "dataset_id": "template_pmt_single_pulse",
+      "manifest": "validation/reference-data/templates/pmt_pulse_template.manifest.json",
+      "module": "signal-chain",
+      "status": "template",
+      "sha256_verified": true,
+      "passed": true,
+      "errors": [],
+      "observables": {
+        "baseline_rms_mv": {
+          "measured": 0.282714,
+          "target": 0.28,
+          "tolerance": 0.15,
+          "abs_error": 0.002714,
+          "unit": "mV",
+          "passed": true
+        },
+        "peak_voltage_mv": {
+          "measured": 115.975742,
+          "target": 116.5,
+          "tolerance": 3.0,
+          "abs_error": 0.524258,
+          "unit": "mV",
+          "passed": true
+        },
+        "integrated_charge_pc": {
+          "measured": 1.991612,
+          "target": 2.0,
+          "tolerance": 0.05,
+          "abs_error": 0.008388,
+          "unit": "pC",
+          "passed": true
+        },
+        "rise_time_10_90_ns": {
+          "measured": 2.358123,
+          "target": 2.35,
+          "tolerance": 0.45,
+          "abs_error": 0.008123,
+          "unit": "ns",
+          "passed": true
+        }
+      }
+    },
+    {
+      "dataset_id": "template_stm32_dual_channel_uart",
+      "manifest": "validation/reference-data/templates/stm32_daq_template.manifest.json",
+      "module": "daq-dsp",
+      "status": "template",
+      "sha256_verified": true,
+      "passed": true,
+      "errors": [],
+      "observables": {
+        "ch1_ac_rms_v": {
+          "measured": 0.707107,
+          "target": 0.7071,
+          "tolerance": 0.01,
+          "abs_error": 7e-06,
+          "unit": "V",
+          "passed": true
+        },
+        "ch1_peak_freq_hz": {
+          "measured": 62.5,
+          "target": 62.5,
+          "tolerance": 1.0,
+          "abs_error": 0.0,
+          "unit": "Hz",
+          "passed": true
+        },
+        "xcorr_lag_ms": {
+          "measured": 2.0,
+          "target": 2.0,
+          "tolerance": 0.5,
+          "abs_error": 0.0,
+          "unit": "ms",
+          "passed": true
+        },
+        "xcorr_peak_r": {
+          "measured": 0.99495,
+          "target": 0.98,
+          "tolerance": 0.03,
+          "abs_error": 0.01495,
+          "unit": "1",
+          "passed": true
+        }
+      }
+    }
+  ]
+}

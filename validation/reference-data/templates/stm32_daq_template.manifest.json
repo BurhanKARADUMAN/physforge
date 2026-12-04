@@ -1,0 +1,41 @@
+{
+  "dataset_id": "template_stm32_dual_channel_uart",
+  "module": "daq-dsp",
+  "status": "template",
+  "provenance": {
+    "operator": "Burhan Karaduman",
+    "institution": "Department of Physics, Middle East Technical University (ODTU)",
+    "acquired_utc": "2026-12-04T00:00:00Z",
+    "license": "Apache-2.0",
+    "notes": "Format verification template only; replace with real STM32 UART capture and set status='experimental'."
+  },
+  "instrument": {
+    "model": "Template STM32 12-bit ADC + UART",
+    "sample_rate_hz": 1000.0,
+    "calibration_units": "V, V"
+  },
+  "expected_observables": {
+    "ch1_ac_rms_v": {
+      "target": 0.7071,
+      "tolerance": 0.01,
+      "unit": "V"
+    },
+    "ch1_peak_freq_hz": {
+      "target": 62.5,
+      "tolerance": 1.0,
+      "unit": "Hz"
+    },
+    "xcorr_lag_ms": {
+      "target": 2.0,
+      "tolerance": 0.5,
+      "unit": "ms"
+    },
+    "xcorr_peak_r": {
+      "target": 0.98,
+      "tolerance": 0.03,
+      "unit": "1"
+    }
+  },
+  "data_file": "stm32_daq_template.csv",
+  "sha256": "bd01b7ab556ff9d56559eff1415986707ccc280349b4aa90eee607da7c8ac056"
+}
