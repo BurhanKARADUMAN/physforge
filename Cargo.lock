@@ -60,9 +60,6 @@ dependencies = [
 [[package]]
 name = "phys-daq-dsp"
 version = "1.0.0"
-dependencies = [
- "phys-core",
-]
 
 [[package]]
 name = "phys-latex-linter"
@@ -74,16 +71,10 @@ dependencies = [
 [[package]]
 name = "phys-optical-reader"
 version = "1.0.0"
-dependencies = [
- "phys-core",
-]
 
 [[package]]
 name = "phys-reconstruction"
 version = "1.0.0"
-dependencies = [
- "phys-core",
-]
 
 [[package]]
 name = "phys-signal-chain"

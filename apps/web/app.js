@@ -13,6 +13,7 @@ import { initOpticalModule } from "./modules/optical.js";
 import { initReconstructionModule } from "./modules/reconstruction.js";
 import { initLatexLinterModule } from "./modules/latex_linter.js";
 import { initI18n, t } from "./modules/i18n.js";
+import { mountEmbeddedProvenance } from "./modules/provenance.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -876,47 +877,14 @@ function switchTab(tabId) {
   else if (tabId === "uncertainty") runAndRenderUncertainty();
 }
 
-function mountEmbeddedProvenance() {
-  const prov = get_provenance();
-  const expectedText = `Built by ${prov.author} · ${prov.project} v${prov.version} (${prov.license})`;
-
-  const ensureFooter = () => {
-    let footer = document.getElementById("authorFooter");
-    if (!footer) {
-      footer = document.createElement("footer");
-      footer.id = "authorFooter";
-      footer.className = "app-footer";
-      document.body.appendChild(footer);
-    }
-    let sig = document.getElementById("authorSignature");
-    if (!sig) {
-      sig = document.createElement("span");
-      sig.id = "authorSignature";
-      footer.appendChild(sig);
-    }
-    if (!verify_attribution(sig.textContent || "")) {
-      sig.textContent = expectedText;
-    }
-    let fp = document.getElementById("authorFingerprint");
-    if (!fp) {
-      fp = document.createElement("span");
-      fp.id = "authorFingerprint";
-      fp.className = "fp-tag";
-      footer.appendChild(fp);
-    }
-    fp.textContent = `WASM Verified · ${prov.fingerprint}`;
-  };
-
-  ensureFooter();
-  const observer = new MutationObserver(() => ensureFooter());
-  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
-  return prov;
-}
 async function boot() {
   try {
     await init();
-    const provenance = mountEmbeddedProvenance();
-    initI18n(btnLangToggle, () => {
+    const provenance = mountEmbeddedProvenance({
+      getProvenance: get_provenance,
+      verifyAttribution: verify_attribution,
+    });
+    initI18n(document.getElementById("btnLangToggle"), () => {
       if (activeTab === "signal-chain") runAndRenderSignal();
       else if (activeTab === "uncertainty") runAndRenderUncertainty();
     });
