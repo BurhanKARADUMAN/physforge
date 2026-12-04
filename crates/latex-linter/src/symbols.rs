@@ -90,7 +90,10 @@ impl SymbolTable {
     pub fn new() -> Self {
         let mut b = HashMap::new();
         // Boyutsuz sabitler ve açılar
-        for s in ["pi", "\\pi", "n", "N", "Z", "\\theta", "\\phi", "\\alpha", "\\beta", "\\gamma", "\\eta"] {
+        for s in [
+            "pi", "\\pi", "n", "N", "Z", "\\theta", "\\phi", "\\alpha", "\\beta", "\\gamma",
+            "\\eta",
+        ] {
             b.insert(s.to_string(), Dimension::DIMENSIONLESS);
         }
 
@@ -110,26 +113,42 @@ impl SymbolTable {
         b.insert("m_p".into(), Dimension::MASS);
 
         // Mekanik
-        for s in ["m", "M"] { b.insert(s.into(), Dimension::MASS); }
-        for s in ["x", "y", "z", "r", "d", "l", "L", "s", "\\lambda", "h_0", "A_0"] {
+        for s in ["m", "M"] {
+            b.insert(s.into(), Dimension::MASS);
+        }
+        for s in [
+            "x", "y", "z", "r", "d", "l", "L", "s", "\\lambda", "h_0", "A_0",
+        ] {
             b.insert(s.into(), Dimension::LENGTH);
         }
         b.insert("A".into(), Dimension::AREA);
         b.insert("Vol".into(), Dimension::VOLUME);
-        for s in ["t", "\\tau"] { b.insert(s.into(), Dimension::TIME); }
+        for s in ["t", "\\tau"] {
+            b.insert(s.into(), Dimension::TIME);
+        }
         b.insert("T".into(), Dimension::TIME); // Termodinamik için @dim T: K ile geçersiz kılınabilir
-        for s in ["f", "\\nu", "\\omega"] { b.insert(s.into(), Dimension::FREQUENCY); }
-        for s in ["v", "u"] { b.insert(s.into(), Dimension::VELOCITY); }
-        for s in ["a", "g"] { b.insert(s.into(), Dimension::ACCELERATION); }
+        for s in ["f", "\\nu", "\\omega"] {
+            b.insert(s.into(), Dimension::FREQUENCY);
+        }
+        for s in ["v", "u"] {
+            b.insert(s.into(), Dimension::VELOCITY);
+        }
+        for s in ["a", "g"] {
+            b.insert(s.into(), Dimension::ACCELERATION);
+        }
         b.insert("p".into(), Dimension::MOMENTUM);
         b.insert("F".into(), Dimension::FORCE);
-        for s in ["E", "K", "U", "W"] { b.insert(s.into(), Dimension::ENERGY); }
+        for s in ["E", "K", "U", "W"] {
+            b.insert(s.into(), Dimension::ENERGY);
+        }
         b.insert("P".into(), Dimension::POWER);
         b.insert("k".into(), Dimension::new(-1, 0, 0, 0, 0, 0, 0)); // Dalga sayısı [m^-1]
         b.insert("\\rho".into(), Dimension::new(-3, 1, 0, 0, 0, 0, 0)); // Kütle yoğunluğu [kg/m^3]
 
         // Elektromanyetizma & Devre
-        for s in ["q", "Q"] { b.insert(s.into(), Dimension::CHARGE); }
+        for s in ["q", "Q"] {
+            b.insert(s.into(), Dimension::CHARGE);
+        }
         b.insert("I".into(), Dimension::CURRENT);
         b.insert("V".into(), Dimension::VOLTAGE);
         b.insert("R".into(), Dimension::RESISTANCE);

@@ -1,5 +1,6 @@
 use std::f64::consts::PI;
 
+#[allow(clippy::too_many_arguments)]
 fn add_ellipse(
     img: &mut [f64],
     n: usize,

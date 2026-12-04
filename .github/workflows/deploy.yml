@@ -2,6 +2,8 @@ name: CI & Deploy PhysForge to GitHub Pages
 
 on:
   push:
+    branches: ["master", "main", "quality/**"]
+  pull_request:
     branches: ["master", "main"]
   workflow_dispatch:
 
@@ -21,28 +23,47 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Rust toolchain + wasm32 target
+      - name: Setup Rust toolchain + clippy + rustfmt + wasm32 target
         uses: dtolnay/rust-toolchain@stable
         with:
+          components: rustfmt, clippy
           targets: wasm32-unknown-unknown
+
+      - name: Check Rust formatting
+        run: cargo fmt --all -- --check
+
+      - name: Check Rust workspace compilation
+        run: cargo check --workspace
+
+      - name: Run Clippy lints (zero warnings)
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
       - name: Run full Rust workspace test suite
         run: cargo test --workspace
 
+      - name: Run independent numerical validation suite (Python)
+        run: python3 validation/run_numerical_validation.py
+
+      - name: Run JavaScript & VS Code extension tests (Node.js)
+        run: node --test tests/js/*.test.mjs
+
       - name: Install wasm-pack
         run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
 
-      - name: Build WebAssembly bundle
+      - name: Build WebAssembly bundle (web + nodejs)
         run: |
           wasm-pack build crates/wasm-bridge --target web --out-dir ../../apps/web/pkg
+          wasm-pack build crates/wasm-bridge --target nodejs --out-dir ../../apps/vscode-ext/wasm
           rm -f apps/web/pkg/.gitignore
 
       - name: Upload GitHub Pages artifact
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main')
         uses: actions/upload-pages-artifact@v3
         with:
           path: apps/web
 
   deploy:
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main')
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

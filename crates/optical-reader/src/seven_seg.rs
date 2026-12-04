@@ -80,6 +80,7 @@ const SEG_BOXES: [(f64, f64, f64, f64); 7] = [
     (0.26, 0.43, 0.74, 0.57), // g (orta)
 ];
 
+#[allow(clippy::too_many_arguments)]
 fn box_mean_intensity(
     rgba: &[u8],
     width: usize,
@@ -181,7 +182,8 @@ pub fn decode_seven_segment(
             let sy0 = (ry0 as f64 + fy0 * (rh as f64)).round() as usize;
             let sy1 = (ry0 as f64 + fy1 * (rh as f64)).round() as usize;
 
-            let raw = box_mean_intensity(rgba, width, height, sx0, sy0, sx1, sy1, cfg.bright_on_dark);
+            let raw =
+                box_mean_intensity(rgba, width, height, sx0, sy0, sx1, sy1, cfg.bright_on_dark);
             let norm = ((raw - bg_level) / contrast).clamp(0.0, 1.0);
             scores[s_idx] = norm;
             if norm > 0.45 {

@@ -40,7 +40,7 @@ impl WindowType {
         if n <= 1 {
             return 1.0;
         }
-        let x = (idx as f64) / ((n - 1) as f64);
+        let x = (idx as f64) / (n as f64);
         match self {
             Self::Rectangular => 1.0,
             Self::Hann => 0.5 * (1.0 - (TAU * x).cos()),

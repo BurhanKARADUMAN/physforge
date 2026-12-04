@@ -4,6 +4,11 @@ use std::ops::{Div, Mul};
 
 const SI_SYMBOLS: [&str; 7] = ["m", "kg", "s", "A", "K", "mol", "cd"];
 
+/// Seven SI base dimension exponents `[L, M, T, I, Θ, N, J]` stored as `i8`.
+///
+/// Checked arithmetic (`try_mul_dim`, `try_div_dim`, `try_powi`) detects `i8`
+/// overflow and returns `PhysicsError::DimensionOverflow` rather than wrapping
+/// silently.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Dimension {
@@ -51,46 +56,83 @@ impl Dimension {
         e[0] == 0 && e[1] == 0 && e[2] == 0 && e[3] == 0 && e[4] == 0 && e[5] == 0 && e[6] == 0
     }
 
+    /// Checked dimensional multiplication (adds exponents, rejects `i8` overflow).
+    pub fn try_mul_dim(self, rhs: Self) -> Result<Self, PhysicsError> {
+        let mut out = [0i8; 7];
+        for idx in 0..7 {
+            out[idx] = self.exponents[idx].checked_add(rhs.exponents[idx]).ok_or(
+                PhysicsError::DimensionOverflow {
+                    operation: "mul_dim",
+                },
+            )?;
+        }
+        Ok(Self { exponents: out })
+    }
+
+    /// Checked dimensional division (subtracts exponents, rejects `i8` overflow).
+    pub fn try_div_dim(self, rhs: Self) -> Result<Self, PhysicsError> {
+        let mut out = [0i8; 7];
+        for idx in 0..7 {
+            out[idx] = self.exponents[idx].checked_sub(rhs.exponents[idx]).ok_or(
+                PhysicsError::DimensionOverflow {
+                    operation: "div_dim",
+                },
+            )?;
+        }
+        Ok(Self { exponents: out })
+    }
+
+    /// Checked integer power of a dimension (multiplies exponents, rejects `i8` overflow).
+    pub fn try_powi(self, power: i8) -> Result<Self, PhysicsError> {
+        let mut out = [0i8; 7];
+        for idx in 0..7 {
+            out[idx] = self.exponents[idx]
+                .checked_mul(power)
+                .ok_or(PhysicsError::DimensionOverflow { operation: "powi" })?;
+        }
+        Ok(Self { exponents: out })
+    }
+
+    /// Panicking const-safe dimensional multiplication (never silently wraps in release mode).
     pub const fn mul_dim(self, rhs: Self) -> Self {
-        Self {
-            exponents: [
-                self.exponents[0] + rhs.exponents[0],
-                self.exponents[1] + rhs.exponents[1],
-                self.exponents[2] + rhs.exponents[2],
-                self.exponents[3] + rhs.exponents[3],
-                self.exponents[4] + rhs.exponents[4],
-                self.exponents[5] + rhs.exponents[5],
-                self.exponents[6] + rhs.exponents[6],
-            ],
+        let mut out = [0i8; 7];
+        let mut i = 0;
+        while i < 7 {
+            match self.exponents[i].checked_add(rhs.exponents[i]) {
+                Some(v) => out[i] = v,
+                None => panic!("SI dimension exponent overflow in mul_dim"),
+            }
+            i += 1;
         }
+        Self { exponents: out }
     }
 
+    /// Panicking const-safe dimensional division (never silently wraps in release mode).
     pub const fn div_dim(self, rhs: Self) -> Self {
-        Self {
-            exponents: [
-                self.exponents[0] - rhs.exponents[0],
-                self.exponents[1] - rhs.exponents[1],
-                self.exponents[2] - rhs.exponents[2],
-                self.exponents[3] - rhs.exponents[3],
-                self.exponents[4] - rhs.exponents[4],
-                self.exponents[5] - rhs.exponents[5],
-                self.exponents[6] - rhs.exponents[6],
-            ],
+        let mut out = [0i8; 7];
+        let mut i = 0;
+        while i < 7 {
+            match self.exponents[i].checked_sub(rhs.exponents[i]) {
+                Some(v) => out[i] = v,
+                None => panic!("SI dimension exponent overflow in div_dim"),
+            }
+            i += 1;
         }
+        Self { exponents: out }
     }
 
+    /// Panicking const-safe integer power (never silently wraps in release mode).
     pub const fn powi(self, power: i8) -> Self {
-        Self {
-            exponents: [
-                self.exponents[0] * power,
-                self.exponents[1] * power,
-                self.exponents[2] * power,
-                self.exponents[3] * power,
-                self.exponents[4] * power,
-                self.exponents[5] * power,
-                self.exponents[6] * power,
-            ],
+        let mut out = [0i8; 7];
+        let mut i = 0;
+        while i < 7 {
+            match self.exponents[i].checked_mul(power) {
+                Some(v) => out[i] = v,
+                None => panic!("SI dimension exponent overflow in powi"),
+            }
+            i += 1;
         }
+        Self { exponents: out }
     }
 
     pub fn sqrt(self) -> Result<Self, PhysicsError> {

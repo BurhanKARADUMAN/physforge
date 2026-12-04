@@ -1,0 +1,57 @@
+{
+  "suite": "PhysForge Numerical Validation (Levels 1-4)",
+  "all_passed": true,
+  "passed_count": 5,
+  "total_count": 5,
+  "results": [
+    {
+      "name": "uncertainty.cholesky_psd_zero_pivot",
+      "level": "Level 2",
+      "passed": true,
+      "details": {
+        "rejected_non_psd_zero_pivot": true,
+        "accepted_valid_singular": true
+      }
+    },
+    {
+      "name": "detector.bi_exponential_charge_conservation",
+      "level": "Level 1",
+      "passed": true,
+      "details": {
+        "max_relative_error": 5.2056391631414524e-06
+      }
+    },
+    {
+      "name": "detector.compound_poisson_gamma_moments",
+      "level": "Level 2",
+      "passed": true,
+      "details": {
+        "simulated_mean": 15.9577,
+        "expected_mean": 16.0,
+        "simulated_var": 17.8763,
+        "expected_var": 17.96
+      }
+    },
+    {
+      "name": "tomography.discrete_radon_adjoint_identity",
+      "level": "Level 1",
+      "passed": true,
+      "details": {
+        "inner_product_Ax_y": 670.8273756475766,
+        "inner_product_x_ATy": 670.8273756475766,
+        "rel_err": 0.0
+      }
+    },
+    {
+      "name": "detector.tia_discrete_enbw_convergence",
+      "level": "Level 1",
+      "passed": true,
+      "details": {
+        "enbw_continuous_mhz": 235.619,
+        "enbw_discrete_1gsps_mhz": 160.15,
+        "enbw_discrete_10gsps_mhz": 225.016,
+        "rel_err_10gsps": 0.045
+      }
+    }
+  ]
+}
