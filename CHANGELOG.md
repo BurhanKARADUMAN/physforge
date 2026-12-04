@@ -1,6 +1,18 @@
 # Changelog
 
-## Unreleased — `quality/scientific-validation-upgrade`
+## v2.0.1 — CI-Verified Release
+- Enforced LF line endings via `.gitattributes` and LF SHA-256 checksums for Level 5 datasets.
+- Auto-resumed DAQ live stream when switching from Module 5 static capture to Module 1 optical feed.
+- Added `validation/ingest_lab_data.py` CLI to package real oscilloscope/STM32 CSV captures into Level 5 manifests.
+- Synchronized workspace, WASM provenance, and VS Code extension versions to `2.0.1`.
+
+## v2.0.0 — Web Worker & Cross-Module Live Data Bus
+- Offloaded heavy WASM compute (`signal-chain`, `uncertainty-graph`, `reconstruction`) to dedicated ES module Web Worker (`apps/web/worker.js`) with latest-only scheduling and main-thread fallback.
+- Added cross-module live data bus (`apps/web/modules/bus.js`) enabling `1 -> 3 -> 6` and `5 -> 3 / 6` live pipelines.
+- Added Level 5 experimental validation harness (`validation/run_level5_validation.py`, JSON schema, SHA-256 templates).
+- Exposed non-Gaussian distributions, SiPM microcell count, free MC sample/event counts, and nonlinear analog gauge ticks in `apps/web`.
+
+## v1.1.0 — Scientific Validation & Physics Accuracy Upgrade
 
 ### Critical Scientific Corrections
 - **`phys-core`:** Added checked `i8` SI dimension arithmetic (`try_mul_dim`, `try_div_dim`, `try_powi`), explicit correlated `Quantity` arithmetic (`try_*_correlated`), overflow/NaN/Inf guards, and CODATA 2022 `CONSTANT_REGISTRY`.

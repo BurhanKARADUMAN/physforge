@@ -453,6 +453,10 @@ export function initDaqModule({ processDaqFrame, prepCanvas, drawGrid, setStatus
     if (sourceMode !== "webserial" && serialPort) {
       await disconnectWebSerial();
     }
+    if (sourceMode === "optical" && !running) {
+      running = true;
+      if ($("btnDaqPause")) $("btnDaqPause").textContent = "Duraklat";
+    }
     publish("optical:stream-control", { enabled: sourceMode === "optical" });
     updateReadouts();
   }
