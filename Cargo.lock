@@ -72,6 +72,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "phys-reconstruction"
+version = "0.1.0"
+dependencies = [
+ "phys-core",
+]
+
+[[package]]
 name = "phys-signal-chain"
 version = "0.1.0"
 dependencies = [
@@ -92,6 +99,7 @@ dependencies = [
  "phys-core",
  "phys-daq-dsp",
  "phys-optical-reader",
+ "phys-reconstruction",
  "phys-signal-chain",
  "phys-uncertainty-graph",
  "serde",

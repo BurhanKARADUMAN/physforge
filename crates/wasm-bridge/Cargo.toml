@@ -13,6 +13,7 @@ phys-signal-chain = { path = "../signal-chain" }
 phys-uncertainty-graph = { path = "../uncertainty-graph" }
 phys-daq-dsp = { path = "../daq-dsp" }
 phys-optical-reader = { path = "../optical-reader" }
+phys-reconstruction = { path = "../reconstruction" }
 serde = { version = "1.0", features = ["derive"] }
 serde-wasm-bindgen = "0.6"
 wasm-bindgen = "0.2"

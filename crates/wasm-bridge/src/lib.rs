@@ -6,6 +6,9 @@ use phys_optical_reader::{
     combine_measurement_uncertainty, decode_analog_gauge, decode_seven_segment, AnalogGaugeConfig,
     SevenSegConfig,
 };
+use phys_reconstruction::{
+    build_phantom, evaluate_quality, forward_radon, reconstruct, ReconAlgorithm,
+};
 use phys_signal_chain::{
     analyze_coincidences, analyze_dead_time_and_pileup, compute_cfd_waveform,
     expected_measured_rate, extract_cfd_triggers, extract_triggers,
@@ -625,12 +628,12 @@ pub fn process_daq_frame(input_js: JsValue) -> Result<JsValue, JsValue> {
 }
 
 // ============================================================================
-// MODÜL 1: OPTİK CİHAZ OKUYUCU (7-SEGMENT & ANALOG İBRE -> CSV + BELİRSİZLİK)
+// MODÜL 1: OPTİK CİHAZ OKUYUCU
 // ============================================================================
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct OpticalConfigDto {
-    pub mode: String, // "seven-seg" | "analog"
+    pub mode: String,
     pub roi_x: usize,
     pub roi_y: usize,
     pub roi_w: usize,
@@ -742,6 +745,87 @@ pub fn read_optical_frame(
         .map_err(|e| JsValue::from_str(&format!("Optical serialize hatası: {e}")))
 }
 
+// ============================================================================
+// MODÜL 4: TERS PROBLEM & TOMOGRAFİ REKONSTRÜKSİYON LABI
+// ============================================================================
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ReconConfigDto {
+    pub grid_size: usize,
+    pub preset: String,
+    pub custom_phantom: Option<Vec<f64>>,
+    pub num_angles: usize,
+    pub max_angle_deg: f64,
+    pub photon_count: f64,
+    pub algorithm: String,
+    pub sart_iterations: usize,
+    pub sart_relaxation: f64,
+    pub slice_row: usize,
+    pub seed: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ReconOutputDto {
+    pub grid_size: usize,
+    pub num_angles: usize,
+    pub num_bins: usize,
+    pub phantom: Vec<f64>,
+    pub sinogram: Vec<f64>,
+    pub recon: Vec<f64>,
+    pub rmse: f64,
+    pub psnr_db: f64,
+    pub ssim: f64,
+    pub slice_truth: Vec<f64>,
+    pub slice_recon: Vec<f64>,
+}
+
+pub fn run_reconstruction_internal(cfg: &ReconConfigDto) -> Result<ReconOutputDto, String> {
+    let n = cfg.grid_size.clamp(32, 96);
+    let phantom = match &cfg.custom_phantom {
+        Some(v) if v.len() == n * n => v.clone(),
+        _ => build_phantom(&cfg.preset, n),
+    };
+
+    let sino = forward_radon(
+        &phantom,
+        n,
+        cfg.num_angles,
+        cfg.max_angle_deg,
+        cfg.photon_count,
+        cfg.seed,
+    );
+    let algo = ReconAlgorithm::from_str_lossy(&cfg.algorithm);
+    let recon = reconstruct(&sino, n, algo, cfg.sart_iterations, cfg.sart_relaxation);
+    let metrics = evaluate_quality(&phantom, &recon);
+
+    let row = cfg.slice_row.min(n - 1);
+    let slice_truth = phantom[row * n..(row + 1) * n].to_vec();
+    let slice_recon = recon[row * n..(row + 1) * n].to_vec();
+
+    Ok(ReconOutputDto {
+        grid_size: n,
+        num_angles: sino.num_angles,
+        num_bins: sino.num_bins,
+        phantom,
+        sinogram: sino.data,
+        recon,
+        rmse: metrics.rmse,
+        psnr_db: metrics.psnr_db,
+        ssim: metrics.ssim,
+        slice_truth,
+        slice_recon,
+    })
+}
+
+#[wasm_bindgen]
+pub fn run_reconstruction(cfg_js: JsValue) -> Result<JsValue, JsValue> {
+    let cfg: ReconConfigDto = serde_wasm_bindgen::from_value(cfg_js)
+        .map_err(|e| JsValue::from_str(&format!("Recon parse hatası: {e}")))?;
+    let out = run_reconstruction_internal(&cfg).map_err(|e| JsValue::from_str(&e))?;
+    serde_wasm_bindgen::to_value(&out)
+        .map_err(|e| JsValue::from_str(&format!("Recon serialize hatası: {e}")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -818,5 +902,25 @@ mod tests {
         })
         .unwrap();
         assert!((out.ch1_peak_freq_hz - 125.0).abs() < 4.0);
+    }
+
+    #[test]
+    fn wasm_bridge_reconstruction_runs_fbp_and_returns_metrics() {
+        let out = run_reconstruction_internal(&ReconConfigDto {
+            grid_size: 48,
+            preset: "shepp-logan".into(),
+            custom_phantom: None,
+            num_angles: 60,
+            max_angle_deg: 180.0,
+            photon_count: 10_000.0,
+            algorithm: "fbp_shepp".into(),
+            sart_iterations: 12,
+            sart_relaxation: 0.5,
+            slice_row: 24,
+            seed: 42,
+        })
+        .unwrap();
+        assert_eq!(out.recon.len(), 48 * 48);
+        assert!(out.ssim > 0.75);
     }
 }

@@ -11,14 +11,14 @@
     <div class="brand">
       <span class="dot"></span>
       <strong>PhysForge</strong>
-      <span class="badge">v0.4 WASM</span>
+      <span class="badge">v0.5 WASM</span>
     </div>
     <nav class="module-tabs" aria-label="Modüller">
       <button class="tab active" data-tab="signal-chain">5. Sinyal Zinciri Labı</button>
       <button class="tab" data-tab="uncertainty">6. Hata Bütçesi</button>
       <button class="tab" data-tab="daq">3. Canlı WebSerial DAQ</button>
       <button class="tab" data-tab="optical">1. Optik Okuyucu</button>
-      <button class="tab locked" title="Sonraki aşama">4. Ters Problem</button>
+      <button class="tab" data-tab="reconstruction">4. Ters Problem</button>
       <button class="tab locked" title="Sonraki aşama">2. LaTeX Linter</button>
     </nav>
     <div class="status" id="statusText">WASM yükleniyor...</div>
@@ -677,6 +677,153 @@
           <canvas id="optChartCanvas" style="height:280px;"></canvas>
         </article>
       </div>
+    </section>
+  </main>
+
+  <!-- ==================== MODÜL 4: TERS PROBLEM & TOMOGRAFİ LABI ==================== -->
+  <main class="layout tab-view" id="view-reconstruction">
+    <aside class="controls">
+      <section class="panel-group">
+        <h3>2B Nesne (Fantom) & Çizim</h3>
+        <label class="field">
+          <span>Hazır Fantom</span>
+          <select id="recPreset">
+            <option value="shepp-logan">Shepp-Logan (Medikal BT)</option>
+            <option value="cask">Yüksek-Z Zırhlı Kasa (Müon / Endüstriyel BT)</option>
+            <option value="grid">Çözünürlük & Artefakt Test Izgarası</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Renk Haritası</span>
+          <select id="recColormap">
+            <option value="inferno" selected>Inferno (Yüksek Kontrast)</option>
+            <option value="gray">Gri Ton (Klasik BT)</option>
+          </select>
+        </label>
+        <label class="slider-field">
+          <div><span>Fırça Yarıçapı (Sol tık: çiz · Sağ tık: sil)</span><output id="outRecBrush">3 px</output></div>
+          <input type="range" id="recBrush" min="1" max="8" step="1" value="3" oninput="document.getElementById('outRecBrush').textContent=this.value+' px'" />
+        </label>
+        <button id="btnRecClearPhantom" class="btn">Fantomu Temizle (Serbest Çiz)</button>
+      </section>
+
+      <section class="panel-group">
+        <h3>Dedektör & Tarama Geometrisi</h3>
+        <label class="slider-field">
+          <div><span>Projeksiyon Açısı Sayısı (N_θ)</span><output id="outRecAngles">72 açı</output></div>
+          <input type="range" id="recAngles" min="10" max="180" step="2" value="72" />
+        </label>
+        <label class="slider-field">
+          <div><span>Açısal Kapsama (Eksik Açı Testi)</span><output id="outRecSpan">180°</output></div>
+          <input type="range" id="recSpan" min="60" max="180" step="5" value="180" />
+        </label>
+        <label class="slider-field">
+          <div><span>Foton Akısı (Poisson Dozu I₀)</span><output id="outRecPhotons">İdeal (∞)</output></div>
+          <input type="range" id="recPhotonExp" min="1.7" max="5.5" step="0.1" value="5.5" />
+        </label>
+      </section>
+
+      <section class="panel-group">
+        <h3>Geri-Çatım (Rekonstrüksiyon) Algoritması</h3>
+        <label class="field">
+          <span>Algoritma</span>
+          <select id="recAlgo">
+            <option value="fbp_shepp" selected>FBP — Shepp-Logan Filtresi</option>
+            <option value="fbp_ramlak">FBP — Ram-Lak (Keskin Rampa)</option>
+            <option value="sart">İteratif SART (Cebirsel, μ ≥ 0)</option>
+            <option value="bp">Filtresiz Geri-Projeksiyon (BP)</option>
+          </select>
+        </label>
+
+        <div id="recSartPanel" class="sub-group hidden">
+          <label class="slider-field">
+            <div><span>SART İterasyon Sayısı</span><output id="outRecIters">16 iter</output></div>
+            <input type="range" id="recIters" min="4" max="40" step="2" value="16" />
+          </label>
+          <label class="slider-field">
+            <div><span>Gevşetme Katsayısı (λ)</span><output id="outRecRelax">0.60</output></div>
+            <input type="range" id="recRelax" min="0.10" max="1.20" step="0.05" value="0.60" />
+          </label>
+        </div>
+
+        <label class="slider-field">
+          <div><span>1B Kesit Satırı (y)</span><output id="outRecSlice">Satır 32</output></div>
+          <input type="range" id="recSlice" min="4" max="59" step="1" value="32" />
+        </label>
+      </section>
+
+      <button id="btnRecReseed" class="btn primary">Yeni Poisson Gürültü Örneği</button>
+    </aside>
+
+    <section class="stage">
+      <div class="metrics-grid">
+        <article class="metric-card">
+          <span class="label">PSNR & Hata (RMSE)</span>
+          <strong id="recMPsnr">—</strong>
+          <small id="recMRmse">RMSE: —</small>
+        </article>
+        <article class="metric-card">
+          <span class="label">Yapısal Benzerlik (SSIM)</span>
+          <strong id="recMSsim">—</strong>
+          <small id="recMSino">Sinogram: —</small>
+        </article>
+        <article class="metric-card">
+          <span class="label">Tarama Rejimi</span>
+          <strong id="recMScan">—</strong>
+          <small id="recMNoise">—</small>
+        </article>
+        <article class="metric-card">
+          <span class="label">Çözüm Süresi (WASM)</span>
+          <strong id="recMTime">—</strong>
+          <small id="recMAlgo">—</small>
+        </article>
+      </div>
+
+      <div class="tomo-grid">
+        <article class="chart-card">
+          <div class="card-header">
+            <div>
+              <h2>1. Gerçek Nesne (Fantom)</h2>
+              <span class="subtitle">Üzerine sol tıkla çiz / sağ tıkla sil</span>
+            </div>
+          </div>
+          <canvas id="recPhantomCanvas" class="tomo-canvas tomo-paintable"></canvas>
+        </article>
+
+        <article class="chart-card">
+          <div class="card-header">
+            <div>
+              <h2>2. Dedektör Sinogramı p(θ, s)</h2>
+              <span class="subtitle">Yatay: dedektör · Dikey: projeksiyon açısı θ</span>
+            </div>
+          </div>
+          <canvas id="recSinoCanvas" class="tomo-canvas"></canvas>
+        </article>
+
+        <article class="chart-card">
+          <div class="card-header">
+            <div>
+              <h2>3. Geri-Çatım (Rekonstrüksiyon)</h2>
+              <span class="subtitle">Ters problem çözümü · mavi çizgi 1B kesit</span>
+            </div>
+          </div>
+          <canvas id="recOutCanvas" class="tomo-canvas"></canvas>
+        </article>
+      </div>
+
+      <article class="chart-card">
+        <div class="card-header">
+          <div>
+            <h2>1B Kesit Yoğunluk Profili (Gerçek vs. Rekonstrüksiyon)</h2>
+            <span class="subtitle">Seçilen yatay satırda soğurma katsayısı μ(x) doğruluğu</span>
+          </div>
+          <div class="legend">
+            <span class="lg op">Gerçek Fantom</span>
+            <span class="lg ch1">Geri-Çatım</span>
+          </div>
+        </div>
+        <canvas id="recSliceCanvas" style="width:100%; height:200px; display:block;"></canvas>
+      </article>
     </section>
   </main>
 

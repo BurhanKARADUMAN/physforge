@@ -3,9 +3,11 @@ import init, {
   run_uncertainty_graph,
   process_daq_frame,
   read_optical_frame,
+  run_reconstruction,
 } from "./pkg/phys_wasm_bridge.js";
 import { initDaqModule } from "./modules/daq.js";
 import { initOpticalModule } from "./modules/optical.js";
+import { initReconstructionModule } from "./modules/reconstruction.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -16,6 +18,7 @@ let lastSignalOutput = null;
 let lastUncertaintyOutput = null;
 let daqController = null;
 let opticalController = null;
+let reconController = null;
 
 function setStatus(text, isError = false) {
   const el = $("statusText");
@@ -860,6 +863,7 @@ function switchTab(tabId) {
 
   if (daqController) daqController.setVisible(tabId === "daq");
   if (opticalController) opticalController.setVisible(tabId === "optical");
+  if (reconController) reconController.setVisible(tabId === "reconstruction");
 
   if (tabId === "signal-chain") runAndRenderSignal();
   else if (tabId === "uncertainty") runAndRenderUncertainty();
@@ -897,6 +901,13 @@ async function boot() {
         switchTab("uncertainty");
         setStatus(`Optik okuma (${measurement.name} = ${measurement.value} ± ${measurement.uncertainty}) 6. sekmeye aktarıldı`);
       },
+    });
+
+    reconController = initReconstructionModule({
+      runReconstruction: run_reconstruction,
+      prepCanvas,
+      drawGrid,
+      setStatus,
     });
 
     runAndRenderSignal();
@@ -975,6 +986,8 @@ async function boot() {
         daqController.redraw();
       } else if (activeTab === "optical" && opticalController) {
         opticalController.redraw();
+      } else if (activeTab === "reconstruction" && reconController) {
+        reconController.redraw();
       }
     });
   } catch (err) {
