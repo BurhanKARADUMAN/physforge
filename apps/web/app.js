@@ -1,53 +1,16 @@
-import init, { run_signal_chain_sim } from "./pkg/phys_wasm_bridge.js";
+import init, { run_signal_chain_sim, run_uncertainty_graph } from "./pkg/phys_wasm_bridge.js";
 
 const $ = (id) => document.getElementById(id);
 
+let activeTab = "signal-chain";
 let focusIndex = 0;
 let seed = 2026;
-let lastOutput = null;
+let lastSignalOutput = null;
+let lastUncertaintyOutput = null;
 
-function readConfig() {
-  return {
-    detector_preset: $("detectorPreset").value,
-    true_pair_rate_khz: Number($("truePairRate").value),
-    bg_rate_khz: Number($("bgRate").value),
-    flight_offset_ns: Number($("flightOffset").value),
-    gain_spread_sigma: Number($("gainSpread").value),
-    feedback_r_ohm: Number($("feedbackR").value),
-    bandwidth_mhz: Number($("bandwidth").value),
-    adc_bits: Number($("adcBits").value),
-    use_cfd: $("useCfd").checked,
-    threshold_mv: Number($("thresholdMv").value),
-    cfd_fraction: Number($("cfdFraction").value),
-    cfd_delay_ns: Number($("cfdDelay").value),
-    dead_time_ns: Number($("deadTime").value),
-    coincidence_window_ns: Number($("coincWindow").value),
-    sipm_crosstalk: Number($("sipmCrosstalk").value),
-    sipm_afterpulse: Number($("sipmAfterpulse").value),
-    duration_us: 200.0,
-    focus_index: focusIndex,
-    seed: BigInt(seed),
-  };
-}
-
-function updateReadouts() {
-  $("outPairRate").textContent = `${$("truePairRate").value} kHz`;
-  $("outBgRate").textContent = `${$("bgRate").value} kHz`;
-  $("outOffset").textContent = `${Number($("flightOffset").value).toFixed(1)} ns`;
-  $("outSpread").textContent = Number($("gainSpread").value).toFixed(2);
-  $("outCrosstalk").textContent = `${Math.round(Number($("sipmCrosstalk").value) * 100)}%`;
-  $("outAfterpulse").textContent = `${Math.round(Number($("sipmAfterpulse").value) * 100)}%`;
-  $("outRf").textContent = `${$("feedbackR").value} Ω`;
-  $("outBw").textContent = `${$("bandwidth").value} MHz`;
-  $("outBits").textContent = `${$("adcBits").value} bit`;
-  $("outThresh").textContent = `${$("thresholdMv").value} mV`;
-  $("outCfdFrac").textContent = Number($("cfdFraction").value).toFixed(2);
-  $("outCfdDelay").textContent = `${Number($("cfdDelay").value).toFixed(1)} ns`;
-  $("outDeadTime").textContent = `${$("deadTime").value} ns`;
-  $("outWindow").textContent = `±${$("coincWindow").value} ns`;
-
-  $("sipmControls").classList.toggle("hidden", $("detectorPreset").value !== "sipm");
-}
+// ============================================================================
+// ORTAK CANVAS YARDIMCILARI
+// ============================================================================
 
 function prepCanvas(canvas) {
   const dpr = window.devicePixelRatio || 1;
@@ -82,9 +45,63 @@ function drawGrid(ctx, pad, plotW, plotH, cols = 6, rows = 4) {
   ctx.stroke();
 }
 
+function fmtSci(v) {
+  if (!Number.isFinite(v)) return "—";
+  const a = Math.abs(v);
+  if (a === 0) return "0";
+  if (a >= 1e-2 && a < 1e4) return v.toPrecision(4);
+  return v.toExponential(3);
+}
+
+// ============================================================================
+// MODÜL 5: DEDEKTÖR & SİNYAL ZİNCİRİ LABI
+// ============================================================================
+
+function readSignalConfig() {
+  return {
+    detector_preset: $("detectorPreset").value,
+    true_pair_rate_khz: Number($("truePairRate").value),
+    bg_rate_khz: Number($("bgRate").value),
+    flight_offset_ns: Number($("flightOffset").value),
+    gain_spread_sigma: Number($("gainSpread").value),
+    feedback_r_ohm: Number($("feedbackR").value),
+    bandwidth_mhz: Number($("bandwidth").value),
+    adc_bits: Number($("adcBits").value),
+    use_cfd: $("useCfd").checked,
+    threshold_mv: Number($("thresholdMv").value),
+    cfd_fraction: Number($("cfdFraction").value),
+    cfd_delay_ns: Number($("cfdDelay").value),
+    dead_time_ns: Number($("deadTime").value),
+    coincidence_window_ns: Number($("coincWindow").value),
+    sipm_crosstalk: Number($("sipmCrosstalk").value),
+    sipm_afterpulse: Number($("sipmAfterpulse").value),
+    duration_us: 200.0,
+    focus_index: focusIndex,
+    seed: BigInt(seed),
+  };
+}
+
+function updateSignalReadouts() {
+  $("outPairRate").textContent = `${$("truePairRate").value} kHz`;
+  $("outBgRate").textContent = `${$("bgRate").value} kHz`;
+  $("outOffset").textContent = `${Number($("flightOffset").value).toFixed(1)} ns`;
+  $("outSpread").textContent = Number($("gainSpread").value).toFixed(2);
+  $("outCrosstalk").textContent = `${Math.round(Number($("sipmCrosstalk").value) * 100)}%`;
+  $("outAfterpulse").textContent = `${Math.round(Number($("sipmAfterpulse").value) * 100)}%`;
+  $("outRf").textContent = `${$("feedbackR").value} Ω`;
+  $("outBw").textContent = `${$("bandwidth").value} MHz`;
+  $("outBits").textContent = `${$("adcBits").value} bit`;
+  $("outThresh").textContent = `${$("thresholdMv").value} mV`;
+  $("outCfdFrac").textContent = Number($("cfdFraction").value).toFixed(2);
+  $("outCfdDelay").textContent = `${Number($("cfdDelay").value).toFixed(1)} ns`;
+  $("outDeadTime").textContent = `${$("deadTime").value} ns`;
+  $("outWindow").textContent = `±${$("coincWindow").value} ns`;
+  $("sipmControls").classList.toggle("hidden", $("detectorPreset").value !== "sipm");
+}
+
 function drawScope(output) {
   const { ctx, w, h } = prepCanvas($("scopeCanvas"));
-  const pad = { left: 52, right: 16, top: 14, bottom: 26 };
+  const pad = { left: 52, right: 34, top: 14, bottom: 26 };
   const plotW = w - pad.left - pad.right;
   const plotH = h - pad.top - pad.bottom;
 
@@ -108,14 +125,12 @@ function drawScope(output) {
 
   drawGrid(ctx, pad, plotW, plotH, 6, 5);
 
-  // 0 mV referans çizgisi
   ctx.strokeStyle = "#334763";
   ctx.beginPath();
   ctx.moveTo(pad.left, yOf(0));
   ctx.lineTo(pad.left + plotW, yOf(0));
   ctx.stroke();
 
-  // Eşik çizgisi
   ctx.save();
   ctx.setLineDash([5, 5]);
   ctx.strokeStyle = "#f87171";
@@ -142,7 +157,6 @@ function drawScope(output) {
   trace(ch2_mv, "#f59e0b", 1.6);
   trace(ch1_mv, "#38bdf8", 1.8);
 
-  // Tetikleme işaretçileri
   const markTriggers = (tsList, color) => {
     ctx.strokeStyle = color;
     ctx.lineWidth = 1.2;
@@ -160,7 +174,6 @@ function drawScope(output) {
   markTriggers(ch1_triggers_ns, "rgba(56,189,248,0.65)");
   markTriggers(ch2_triggers_ns, "rgba(245,158,11,0.65)");
 
-  // Eksen etiketleri
   ctx.fillStyle = "#8ea0b8";
   ctx.font = "11px ui-monospace, Consolas, monospace";
   ctx.textAlign = "right";
@@ -180,7 +193,7 @@ function drawScope(output) {
 
 function drawHistogram(output) {
   const { ctx, w, h } = prepCanvas($("histCanvas"));
-  const pad = { left: 42, right: 14, top: 14, bottom: 26 };
+  const pad = { left: 42, right: 28, top: 14, bottom: 26 };
   const plotW = w - pad.left - pad.right;
   const plotH = h - pad.top - pad.bottom;
 
@@ -196,7 +209,6 @@ function drawHistogram(output) {
     ctx.fillRect(pad.left + i * barW + 1, pad.top + plotH - bh, Math.max(1, barW - 2), bh);
   }
 
-  // Teorik tesadüfi zemin çizgisi
   const accY = pad.top + plotH - (expected_accidental_per_bin / maxC) * plotH;
   ctx.save();
   ctx.setLineDash([4, 4]);
@@ -208,7 +220,6 @@ function drawHistogram(output) {
   ctx.stroke();
   ctx.restore();
 
-  // Eksenler
   ctx.fillStyle = "#8ea0b8";
   ctx.font = "11px ui-monospace, Consolas, monospace";
   ctx.textAlign = "right";
@@ -227,7 +238,7 @@ function drawHistogram(output) {
 
 function drawDeadTimeCurve(output) {
   const { ctx, w, h } = prepCanvas($("deadTimeCanvas"));
-  const pad = { left: 48, right: 14, top: 14, bottom: 26 };
+  const pad = { left: 48, right: 32, top: 14, bottom: 26 };
   const plotW = w - pad.left - pad.right;
   const plotH = h - pad.top - pad.bottom;
 
@@ -258,7 +269,6 @@ function drawDeadTimeCurve(output) {
   plotLine(non_paralyzable_mhz, "#38bdf8");
   plotLine(paralyzable_mhz, "#f59e0b");
 
-  // Mevcut çalışma noktası
   const ox = xOf(operating_true_mhz);
   const oy = yOf(operating_measured_mhz);
   ctx.fillStyle = "#34d399";
@@ -283,10 +293,9 @@ function drawDeadTimeCurve(output) {
   }
 }
 
-function renderMetrics(m) {
+function renderSignalMetrics(m) {
   $("mNoise").textContent = `${m.analytical_noise_rms_uv.toFixed(1)} µV`;
   $("mLsb").textContent = `ADC LSB: ${m.adc_lsb_mv.toFixed(3)} mV`;
-
   $("mCoinc").textContent = `${m.coincidences} / ${m.expected_accidentals.toFixed(1)}`;
   $("mTriggers").textContent = `Ch1: ${m.ch1_triggers} · Ch2: ${m.ch2_triggers} (200 µs)`;
 
@@ -304,53 +313,643 @@ function renderMetrics(m) {
     : "Doyum bölgesinde (m·τ ≥ 1)";
 }
 
-function runAndRender() {
+function runAndRenderSignal() {
   const t0 = performance.now();
-  const cfg = readConfig();
-  lastOutput = run_signal_chain_sim(cfg);
+  lastSignalOutput = run_signal_chain_sim(readSignalConfig());
   const elapsed = performance.now() - t0;
 
-  renderMetrics(lastOutput.metrics);
-  drawScope(lastOutput);
-  drawHistogram(lastOutput);
-  drawDeadTimeCurve(lastOutput);
+  renderSignalMetrics(lastSignalOutput.metrics);
+  drawScope(lastSignalOutput);
+  drawHistogram(lastSignalOutput);
+  drawDeadTimeCurve(lastSignalOutput);
   $("statusText").textContent = `WASM hazır · ${elapsed.toFixed(1)} ms`;
+}
+
+// ============================================================================
+// MODÜL 6: HATA BÜTÇESİ & DENEY SOY AĞACI MOTORU
+// ============================================================================
+
+const UNIT_OPTIONS = [
+  "1", "counts", "m", "cm", "mm", "um", "nm",
+  "s", "ms", "us", "ns", "kg", "g",
+  "Hz", "kHz", "MHz", "V", "mV", "A", "mA",
+  "Ohm", "kOhm", "F", "nF", "pF", "K", "eV", "keV", "MeV"
+];
+
+const UNCERTAINTY_PRESETS = {
+  "beer-lambert": {
+    inputs: [
+      { name: "I", value: 420, uncertainty: 22, unit: "counts" },
+      { name: "I0", value: 1000, uncertainty: 45, unit: "counts" },
+      { name: "d", value: 2.5, uncertainty: 0.04, unit: "cm" },
+    ],
+    correlations: [{ var_a: "I", var_b: "I0", rho: 0.85 }],
+    script: "T = I / I0\nmu = -ln(T) / d",
+  },
+  "ktc-noise": {
+    inputs: [
+      { name: "R", value: 10, uncertainty: 0.5, unit: "kOhm" },
+      { name: "C", value: 100, uncertainty: 5, unit: "pF" },
+      { name: "T", value: 300, uncertainty: 1.5, unit: "K" },
+    ],
+    correlations: [],
+    script: "tau = R * C\nenbw = 1 / (4 * tau)\nv_rms = sqrt(4 * k_B * T * R * enbw)",
+  },
+  "pendulum": {
+    inputs: [
+      { name: "L", value: 100.0, uncertainty: 0.2, unit: "cm" },
+      { name: "T", value: 2.006, uncertainty: 0.008, unit: "s" },
+    ],
+    correlations: [],
+    script: "omega = 2 * pi / T\ng = omega^2 * L",
+  },
+  "nonlinear": {
+    inputs: [
+      { name: "x", value: 12.0, uncertainty: 0.6, unit: "mm" },
+      { name: "y", value: 9.5, uncertainty: 0.5, unit: "mm" },
+    ],
+    correlations: [{ var_a: "x", var_b: "y", rho: 0.0 }],
+    script: "delta = x - y\ninv_d = 1 / delta",
+  },
+};
+
+let uState = structuredClone(UNCERTAINTY_PRESETS["beer-lambert"]);
+
+function renderUncertaintyEditors() {
+  const inpContainer = $("uInputsList");
+  inpContainer.innerHTML = "";
+
+  uState.inputs.forEach((inp, idx) => {
+    const row = document.createElement("div");
+    row.className = "u-input-row";
+
+    const nameEl = document.createElement("input");
+    nameEl.type = "text";
+    nameEl.value = inp.name;
+    nameEl.addEventListener("change", () => {
+      uState.inputs[idx].name = nameEl.value.trim();
+      renderUncertaintyEditors();
+      runAndRenderUncertainty();
+    });
+
+    const valEl = document.createElement("input");
+    valEl.type = "number";
+    valEl.step = "any";
+    valEl.value = inp.value;
+    valEl.addEventListener("input", () => {
+      uState.inputs[idx].value = Number(valEl.value);
+      runAndRenderUncertainty();
+    });
+
+    const uncEl = document.createElement("input");
+    uncEl.type = "number";
+    uncEl.step = "any";
+    uncEl.min = "0";
+    uncEl.value = inp.uncertainty;
+    uncEl.addEventListener("input", () => {
+      uState.inputs[idx].uncertainty = Math.max(0, Number(uncEl.value));
+      runAndRenderUncertainty();
+    });
+
+    const unitEl = document.createElement("select");
+    for (const u of UNIT_OPTIONS) {
+      const opt = document.createElement("option");
+      opt.value = u;
+      opt.textContent = u;
+      if (u === inp.unit) opt.selected = true;
+      unitEl.appendChild(opt);
+    }
+    unitEl.addEventListener("change", () => {
+      uState.inputs[idx].unit = unitEl.value;
+      runAndRenderUncertainty();
+    });
+
+    const delBtn = document.createElement("button");
+    delBtn.className = "btn-del";
+    delBtn.textContent = "×";
+    delBtn.addEventListener("click", () => {
+      const removed = uState.inputs[idx].name;
+      uState.inputs.splice(idx, 1);
+      uState.correlations = uState.correlations.filter((c) => c.var_a !== removed && c.var_b !== removed);
+      renderUncertaintyEditors();
+      runAndRenderUncertainty();
+    });
+
+    row.append(nameEl, valEl, uncEl, unitEl, delBtn);
+    inpContainer.appendChild(row);
+  });
+
+  const corrContainer = $("uCorrList");
+  corrContainer.innerHTML = "";
+  const names = uState.inputs.map((i) => i.name).filter(Boolean);
+
+  uState.correlations.forEach((c, idx) => {
+    const row = document.createElement("div");
+    row.className = "u-corr-row";
+
+    const selA = document.createElement("select");
+    const selB = document.createElement("select");
+    for (const n of names) {
+      const oA = document.createElement("option");
+      oA.value = n; oA.textContent = n;
+      if (n === c.var_a) oA.selected = true;
+      selA.appendChild(oA);
+
+      const oB = document.createElement("option");
+      oB.value = n; oB.textContent = n;
+      if (n === c.var_b) oB.selected = true;
+      selB.appendChild(oB);
+    }
+    selA.addEventListener("change", () => { uState.correlations[idx].var_a = selA.value; runAndRenderUncertainty(); });
+    selB.addEventListener("change", () => { uState.correlations[idx].var_b = selB.value; runAndRenderUncertainty(); });
+
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.min = "-1";
+    slider.max = "1";
+    slider.step = "0.05";
+    slider.value = c.rho;
+
+    const out = document.createElement("output");
+    out.textContent = Number(c.rho).toFixed(2);
+
+    slider.addEventListener("input", () => {
+      const val = Number(slider.value);
+      uState.correlations[idx].rho = val;
+      out.textContent = val.toFixed(2);
+      runAndRenderUncertainty();
+    });
+
+    const delBtn = document.createElement("button");
+    delBtn.className = "btn-del";
+    delBtn.textContent = "×";
+    delBtn.addEventListener("click", () => {
+      uState.correlations.splice(idx, 1);
+      renderUncertaintyEditors();
+      runAndRenderUncertainty();
+    });
+
+    row.append(selA, selB, slider, out, delBtn);
+    corrContainer.appendChild(row);
+  });
+
+  $("uScript").value = uState.script;
+}
+
+function drawDag(output) {
+  const { ctx, w, h } = prepCanvas($("dagCanvas"));
+  const inputs = uState.inputs;
+  const steps = output.steps;
+
+  // Katmanları belirle: 0 = girişler, 1.. = bağımlılık derinliğine göre adımlar
+  const depthMap = new Map();
+  inputs.forEach((inp) => depthMap.set(inp.name, 0));
+  steps.forEach((st) => {
+    let maxD = 0;
+    for (const dep of st.depends_on) {
+      maxD = Math.max(maxD, depthMap.get(dep) ?? 0);
+    }
+    depthMap.set(st.name, maxD + 1);
+  });
+
+  const maxDepth = Math.max(1, ...depthMap.values());
+  const layers = Array.from({ length: maxDepth + 1 }, () => []);
+
+  const shareMap = new Map();
+  output.direct_budget.forEach((b) => shareMap.set(b.name, b.share_pct));
+
+  inputs.forEach((inp) => {
+    layers[0].push({
+      name: inp.name,
+      sub: `${inp.value} ± ${inp.uncertainty} ${inp.unit}`,
+      kind: "input",
+      share: shareMap.get(inp.name) ?? 0,
+    });
+  });
+
+  steps.forEach((st, idx) => {
+    const d = depthMap.get(st.name) ?? 1;
+    layers[d].push({
+      name: st.name,
+      sub: `${fmtSci(st.value_si)} ± ${fmtSci(st.uncertainty_si)}`,
+      expr: st.expression,
+      kind: idx === steps.length - 1 ? "target" : "step",
+      deps: st.depends_on,
+    });
+  });
+
+  const padX = 85;
+  const boxW = 148;
+  const boxH = 44;
+  const posMap = new Map();
+
+  layers.forEach((nodes, col) => {
+    const x = maxDepth === 0 ? w / 2 : padX + ((w - 2 * padX) * col) / maxDepth;
+    const n = nodes.length;
+    nodes.forEach((node, row) => {
+      const y = ((row + 1) * h) / (n + 1);
+      posMap.set(node.name, { x, y, node });
+    });
+  });
+
+  // 1. Korelasyon eğrileri (giriş katmanı içinde kesikli kırmızı yay)
+  for (const c of uState.correlations) {
+    if (c.rho === 0) continue;
+    const pA = posMap.get(c.var_a);
+    const pB = posMap.get(c.var_b);
+    if (!pA || !pB) continue;
+    ctx.save();
+    ctx.strokeStyle = c.rho > 0 ? "#34d399" : "#f87171";
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    const ctrlX = Math.max(14, pA.x - boxW / 2 - 34);
+    ctx.moveTo(pA.x - boxW / 2, pA.y);
+    ctx.quadraticCurveTo(ctrlX, (pA.y + pB.y) / 2, pB.x - boxW / 2, pB.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = c.rho > 0 ? "#34d399" : "#f87171";
+    ctx.font = "10px ui-monospace, Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(`ρ=${c.rho.toFixed(2)}`, ctrlX + 8, (pA.y + pB.y) / 2);
+    ctx.restore();
+  }
+
+  // 2. Veri akış okları
+  for (const st of steps) {
+    const dst = posMap.get(st.name);
+    if (!dst) continue;
+    for (const dep of st.depends_on) {
+      const src = posMap.get(dep);
+      if (!src) continue;
+      ctx.strokeStyle = "#334763";
+      ctx.lineWidth = 1.5;
+      const x1 = src.x + boxW / 2;
+      const y1 = src.y;
+      const x2 = dst.x - boxW / 2;
+      const y2 = dst.y;
+      const midX = (x1 + x2) / 2;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.bezierCurveTo(midX, y1, midX, y2, x2, y2);
+      ctx.stroke();
+
+      // Ok ucu
+      ctx.fillStyle = "#5b779e";
+      ctx.beginPath();
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(x2 - 6, y2 - 3.5);
+      ctx.lineTo(x2 - 6, y2 + 3.5);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  // 3. Düğüm kutuları
+  for (const { x, y, node } of posMap.values()) {
+    const rx = x - boxW / 2;
+    const ry = y - boxH / 2;
+    ctx.fillStyle = "#121923";
+    let border = "#38bdf8";
+    if (node.kind === "input") {
+      border = node.share > 50 ? "#f59e0b" : "#38bdf8";
+    } else if (node.kind === "step") {
+      border = "#e879f9";
+    } else {
+      border = "#34d399";
+    }
+    ctx.strokeStyle = border;
+    ctx.lineWidth = node.kind === "target" ? 2.2 : 1.5;
+
+    ctx.beginPath();
+    ctx.roundRect(rx, ry, boxW, boxH, 7);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#e6edf7";
+    ctx.font = "bold 12px ui-monospace, Consolas, monospace";
+    ctx.textAlign = "left";
+    const title = node.kind === "input" ? `${node.name} (${node.share.toFixed(0)}%)` : node.name;
+    ctx.fillText(title, rx + 8, ry + 17);
+
+    ctx.fillStyle = "#8ea0b8";
+    ctx.font = "10px ui-monospace, Consolas, monospace";
+    ctx.fillText(node.sub.slice(0, 22), rx + 8, ry + 33);
+  }
+}
+
+function drawBudgetBars(output) {
+  const { ctx, w, h } = prepCanvas($("budgetCanvas"));
+  const items = [];
+  for (const d of output.direct_budget) {
+    items.push({ label: d.name, pct: d.share_pct, kind: "direct" });
+  }
+  for (const c of output.covariance_budget) {
+    items.push({
+      label: `Cov(${c.var_a},${c.var_b})`,
+      pct: c.share_pct,
+      kind: c.share_pct < 0 ? "cancel" : "cov_pos",
+    });
+  }
+
+  if (items.length === 0) return;
+
+  const pad = { left: 105, right: 54, top: 16, bottom: 24 };
+  const plotW = w - pad.left - pad.right;
+  const plotH = h - pad.top - pad.bottom;
+
+  let minV = Math.min(0, ...items.map((i) => i.pct));
+  let maxV = Math.max(100, ...items.map((i) => i.pct));
+  const span = Math.max(10, maxV - minV);
+  const xOf = (v) => pad.left + ((v - minV) / span) * plotW;
+  const zeroX = xOf(0);
+
+  drawGrid(ctx, pad, plotW, plotH, 5, Math.max(2, items.length));
+
+  // 0% dikey referans çizgisi
+  ctx.strokeStyle = "#4b6282";
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(zeroX, pad.top);
+  ctx.lineTo(zeroX, pad.top + plotH);
+  ctx.stroke();
+
+  const rowH = plotH / items.length;
+  const barH = Math.min(26, rowH * 0.62);
+
+  items.forEach((item, i) => {
+    const cy = pad.top + (i + 0.5) * rowH;
+    const xVal = xOf(item.pct);
+    const bx = Math.min(zeroX, xVal);
+    const bw = Math.max(2, Math.abs(xVal - zeroX));
+
+    ctx.fillStyle =
+      item.kind === "cancel" ? "#34d399" : item.kind === "cov_pos" ? "#f59e0b" : "#38bdf8";
+    ctx.fillRect(bx, cy - barH / 2, bw, barH);
+
+    ctx.fillStyle = "#e6edf7";
+    ctx.font = "11px ui-monospace, Consolas, monospace";
+    ctx.textAlign = "right";
+    ctx.fillText(item.label, pad.left - 8, cy + 4);
+
+    ctx.fillStyle = item.kind === "cancel" ? "#34d399" : "#cbd5e1";
+    ctx.textAlign = item.pct >= 0 ? "left" : "right";
+    const textX = item.pct >= 0 ? xVal + 6 : xVal - 6;
+    ctx.fillText(`${item.pct >= 0 ? "+" : ""}${item.pct.toFixed(1)}%`, textX, cy + 4);
+  });
+
+  ctx.fillStyle = "#8ea0b8";
+  ctx.font = "10px ui-monospace, Consolas, monospace";
+  ctx.textAlign = "center";
+  for (let i = 0; i <= 5; i++) {
+    const v = minV + (span * i) / 5;
+    ctx.fillText(`${v.toFixed(0)}%`, pad.left + (plotW * i) / 5, h - 6);
+  }
+}
+
+function drawMcChart(output) {
+  const { ctx, w, h } = prepCanvas($("mcCanvas"));
+  const pad = { left: 44, right: 26, top: 14, bottom: 26 };
+  const plotW = w - pad.left - pad.right;
+  const plotH = h - pad.top - pad.bottom;
+
+  const mc = output.monte_carlo;
+  const xs = mc.hist_centers;
+  const ys = mc.hist_density;
+  if (xs.length < 2) return;
+
+  const mu = output.value_si;
+  const sig = output.analytic_sigma_si;
+  const gauss = (x) => {
+    if (sig <= 0) return 0;
+    const z = (x - mu) / sig;
+    return Math.exp(-0.5 * z * z) / (sig * Math.sqrt(2 * Math.PI));
+  };
+
+  const gaussPeak = sig > 0 ? gauss(mu) : 0;
+  const maxY = Math.max(1e-12, gaussPeak, ...ys) * 1.12;
+  const minX = xs[0];
+  const maxX = xs[xs.length - 1];
+  const spanX = Math.max(1e-18, maxX - minX);
+
+  const xOf = (x) => pad.left + ((x - minX) / spanX) * plotW;
+  const yOf = (y) => pad.top + plotH - (y / maxY) * plotH;
+
+  drawGrid(ctx, pad, plotW, plotH, 5, 4);
+
+  const barW = plotW / xs.length;
+  ctx.fillStyle = "rgba(56, 189, 248, 0.55)";
+  for (let i = 0; i < xs.length; i++) {
+    const bh = (ys[i] / maxY) * plotH;
+    ctx.fillRect(pad.left + i * barW + 1, pad.top + plotH - bh, Math.max(1, barW - 2), bh);
+  }
+
+  // Analitik Gauss eğrisi
+  if (sig > 0) {
+    ctx.strokeStyle = "#f59e0b";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    const nCurve = 120;
+    for (let i = 0; i <= nCurve; i++) {
+      const x = minX + (spanX * i) / nCurve;
+      const px = xOf(x);
+      const py = yOf(gauss(x));
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = "#8ea0b8";
+  ctx.font = "10px ui-monospace, Consolas, monospace";
+  ctx.textAlign = "center";
+  for (let i = 0; i <= 4; i++) {
+    const v = minX + (spanX * i) / 4;
+    ctx.fillText(fmtSci(v), pad.left + (plotW * i) / 4, h - 8);
+  }
+}
+
+function renderUncertaintyMetrics(out) {
+  $("uResLabel").textContent = `Analitik Sonuç (${out.target_name})`;
+  $("uAnalytic").textContent = `${fmtSci(out.value_si)} ± ${fmtSci(out.analytic_sigma_si)}`;
+  $("uDim").textContent = `SI Boyut: [${out.dimension}]`;
+
+  const mc = out.monte_carlo;
+  const plus = mc.p84 - mc.median;
+  const minus = mc.median - mc.p16;
+  $("uMc").textContent = `${fmtSci(mc.median)} (+${fmtSci(plus)}/−${fmtSci(minus)})`;
+  $("uSkew").textContent = `σ_MC=${fmtSci(mc.std_dev)} · Skew=${mc.skewness.toFixed(2)}`;
+
+  const top = out.direct_budget[0];
+  if (top) {
+    $("uDominant").textContent = `${top.name} (${top.share_pct.toFixed(1)}%)`;
+    $("uAction").textContent = `${top.name} hatasını yarıya indir → toplam σ %${top.halving_reduction_pct.toFixed(1)} düşer`;
+  } else {
+    $("uDominant").textContent = "—";
+    $("uAction").textContent = "—";
+  }
+
+  if (out.uncorrelated_sigma_si > 0) {
+    const corrPct = ((out.analytic_sigma_si - out.uncorrelated_sigma_si) / out.uncorrelated_sigma_si) * 100.0;
+    $("uCorrEffect").textContent =
+      Math.abs(corrPct) < 0.05
+        ? "Korelasyon yok (0%)"
+        : `${corrPct > 0 ? "+" : ""}${corrPct.toFixed(1)}% ${corrPct < 0 ? "hata iptali" : "artış"}`;
+  } else {
+    $("uCorrEffect").textContent = "Kesin (σ = 0)";
+  }
+
+  const nl = out.nonlinearity_ratio_pct;
+  $("uNonlin").textContent =
+    nl > 10.0
+      ? `⚠ Doğrusal olmayan sapma: %${nl.toFixed(1)}`
+      : `Analitik vs MC farkı: %${nl.toFixed(2)} (Doğrusal)`;
+
+  $("uLatexPreview").textContent = out.latex_table;
+}
+
+function runAndRenderUncertainty() {
+  uState.script = $("uScript").value;
+  const errBox = $("uErrorBox");
+
+  try {
+    const t0 = performance.now();
+    const cfg = {
+      inputs: uState.inputs,
+      correlations: uState.correlations,
+      script: uState.script,
+      mc_samples: Number($("uMcSamples").value),
+      seed: BigInt(seed),
+    };
+    lastUncertaintyOutput = run_uncertainty_graph(cfg);
+    const elapsed = performance.now() - t0;
+
+    errBox.classList.add("hidden");
+    renderUncertaintyMetrics(lastUncertaintyOutput);
+    drawDag(lastUncertaintyOutput);
+    drawBudgetBars(lastUncertaintyOutput);
+    drawMcChart(lastUncertaintyOutput);
+    $("statusText").textContent = `WASM hazır · ${elapsed.toFixed(1)} ms`;
+  } catch (err) {
+    errBox.textContent = String(err);
+    errBox.classList.remove("hidden");
+  }
+}
+
+// ============================================================================
+// SEKME YÖNETİMİ & BAŞLATMA
+// ============================================================================
+
+function switchTab(tabId) {
+  activeTab = tabId;
+  document.querySelectorAll(".tab[data-tab]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.tab === tabId);
+  });
+  document.querySelectorAll(".tab-view").forEach((view) => {
+    view.classList.toggle("active", view.id === `view-${tabId}`);
+  });
+
+  if (tabId === "signal-chain") {
+    runAndRenderSignal();
+  } else if (tabId === "uncertainty") {
+    runAndRenderUncertainty();
+  }
 }
 
 async function boot() {
   try {
     await init();
-    updateReadouts();
-    runAndRender();
+    updateSignalReadouts();
+    renderUncertaintyEditors();
+    runAndRenderSignal();
 
-    const inputs = document.querySelectorAll("input, select");
-    inputs.forEach((el) => {
+    // Sekme geçişleri
+    document.querySelectorAll(".tab[data-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    // Modül 5 kontrolleri
+    document.querySelectorAll("#view-signal-chain input, #view-signal-chain select").forEach((el) => {
       el.addEventListener("input", () => {
-        updateReadouts();
-        if (el.id === "showCfdTrace" && lastOutput) {
-          drawScope(lastOutput);
+        updateSignalReadouts();
+        if (el.id === "showCfdTrace" && lastSignalOutput) {
+          drawScope(lastSignalOutput);
         } else {
-          runAndRender();
+          runAndRenderSignal();
         }
       });
     });
 
     $("btnNextEvent").addEventListener("click", () => {
       focusIndex += 1;
-      runAndRender();
+      runAndRenderSignal();
     });
 
     $("btnReseed").addEventListener("click", () => {
       seed = Math.floor(Math.random() * 100000) + 1;
       focusIndex = 0;
-      runAndRender();
+      runAndRenderSignal();
+    });
+
+    // Modül 6 kontrolleri
+    $("uPreset").addEventListener("change", () => {
+      uState = structuredClone(UNCERTAINTY_PRESETS[$("uPreset").value]);
+      renderUncertaintyEditors();
+      runAndRenderUncertainty();
+    });
+
+    $("btnAddInput").addEventListener("click", () => {
+      const idx = uState.inputs.length + 1;
+      uState.inputs.push({ name: `x${idx}`, value: 1.0, uncertainty: 0.1, unit: "1" });
+      renderUncertaintyEditors();
+    });
+
+    $("btnAddCorr").addEventListener("click", () => {
+      if (uState.inputs.length < 2) return;
+      uState.correlations.push({
+        var_a: uState.inputs[0].name,
+        var_b: uState.inputs[1].name,
+        rho: 0.5,
+      });
+      renderUncertaintyEditors();
+      runAndRenderUncertainty();
+    });
+
+    $("btnEvalUncertainty").addEventListener("click", runAndRenderUncertainty);
+    $("uMcSamples").addEventListener("change", runAndRenderUncertainty);
+
+    $("btnCopyLatex").addEventListener("click", async () => {
+      if (!lastUncertaintyOutput) return;
+      await navigator.clipboard.writeText(lastUncertaintyOutput.latex_table);
+      $("statusText").textContent = "LaTeX tablo panoya kopyalandı";
+    });
+
+    $("btnDownloadJson").addEventListener("click", () => {
+      if (!lastUncertaintyOutput) return;
+      const manifest = {
+        schema: "physforge.uncertainty-graph/v1",
+        timestamp: new Date().toISOString(),
+        config: uState,
+        result: lastUncertaintyOutput,
+      };
+      const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `physforge-${lastUncertaintyOutput.target_name}-manifest.json`;
+      a.click();
+      URL.revokeObjectURL(url);
     });
 
     window.addEventListener("resize", () => {
-      if (lastOutput) {
-        drawScope(lastOutput);
-        drawHistogram(lastOutput);
-        drawDeadTimeCurve(lastOutput);
+      if (activeTab === "signal-chain" && lastSignalOutput) {
+        drawScope(lastSignalOutput);
+        drawHistogram(lastSignalOutput);
+        drawDeadTimeCurve(lastSignalOutput);
+      } else if (activeTab === "uncertainty" && lastUncertaintyOutput) {
+        drawDag(lastUncertaintyOutput);
+        drawBudgetBars(lastUncertaintyOutput);
+        drawMcChart(lastUncertaintyOutput);
       }
     });
   } catch (err) {

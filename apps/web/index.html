@@ -11,11 +11,11 @@
     <div class="brand">
       <span class="dot"></span>
       <strong>PhysForge</strong>
-      <span class="badge">v0.1 WASM</span>
+      <span class="badge">v0.2 WASM</span>
     </div>
     <nav class="module-tabs" aria-label="Modüller">
       <button class="tab active" data-tab="signal-chain">5. Sinyal Zinciri Labı</button>
-      <button class="tab locked" title="Sonraki aşama">6. Hata Bütçesi</button>
+      <button class="tab" data-tab="uncertainty">6. Hata Bütçesi</button>
       <button class="tab locked" title="Sonraki aşama">3. Canlı WebSerial DAQ</button>
       <button class="tab locked" title="Sonraki aşama">1. Optik Okuyucu</button>
       <button class="tab locked" title="Sonraki aşama">4. Ters Problem</button>
@@ -24,7 +24,8 @@
     <div class="status" id="statusText">WASM yükleniyor...</div>
   </header>
 
-  <main class="layout">
+  <!-- ==================== MODÜL 5: SİNYAL ZİNCİRİ LABI ==================== -->
+  <main class="layout tab-view active" id="view-signal-chain">
     <aside class="controls">
       <section class="panel-group">
         <h3>Dedektör & Kaynak</h3>
@@ -189,6 +190,140 @@
           <canvas id="deadTimeCanvas"></canvas>
         </article>
       </div>
+    </section>
+  </main>
+
+  <!-- ==================== MODÜL 6: HATA BÜTÇESİ & SOY AĞACI ==================== -->
+  <main class="layout layout-wide-sidebar tab-view" id="view-uncertainty">
+    <aside class="controls">
+      <section class="panel-group">
+        <h3>Hazır Deney Senaryosu</h3>
+        <select id="uPreset">
+          <option value="beer-lambert">Beer-Lambert Soğurma (Korelasyonlu I / I₀)</option>
+          <option value="ktc-noise">RC + Johnson-Nyquist (kT/C İptal Soy Ağacı)</option>
+          <option value="pendulum">Basit Sarkaç ile Yerçekimi (g = 4π²L/T²)</option>
+          <option value="nonlinear">Doğrusal Olmayan Kırılım (1 / (x − y))</option>
+        </select>
+      </section>
+
+      <section class="panel-group">
+        <div class="section-head">
+          <h3>Giriş Ölçümleri</h3>
+          <button id="btnAddInput" class="btn-mini">+ Ekle</button>
+        </div>
+        <div class="input-header-row">
+          <span>Ad</span><span>Değer</span><span>± σ</span><span>Birim</span><span></span>
+        </div>
+        <div id="uInputsList" class="dynamic-list"></div>
+      </section>
+
+      <section class="panel-group">
+        <div class="section-head">
+          <h3>Korelasyonlar (ρ ∈ [-1, 1])</h3>
+          <button id="btnAddCorr" class="btn-mini">+ Çift</button>
+        </div>
+        <div id="uCorrList" class="dynamic-list"></div>
+      </section>
+
+      <section class="panel-group">
+        <h3>Deney Formülleri (Soy Ağacı)</h3>
+        <textarea id="uScript" rows="5" spellcheck="false"></textarea>
+        <small class="hint">Sabitler: pi, e, c, h, hbar, k_B, e_charge, eps0, mu0, G · Fonksiyonlar: sqrt, ln, log10, exp, sin, cos, tan, abs</small>
+        <div class="mc-row">
+          <label class="field">
+            <span>Monte Carlo Örnek</span>
+            <select id="uMcSamples">
+              <option value="5000">5,000</option>
+              <option value="20000" selected>20,000</option>
+              <option value="50000">50,000</option>
+            </select>
+          </label>
+          <button id="btnEvalUncertainty" class="btn primary">Hesapla</button>
+        </div>
+        <div id="uErrorBox" class="error-box hidden"></div>
+      </section>
+
+      <div class="action-row">
+        <button id="btnCopyLatex" class="btn">LaTeX Tablo Kopyala</button>
+        <button id="btnDownloadJson" class="btn">JSON Manifest İndir</button>
+      </div>
+    </aside>
+
+    <section class="stage">
+      <div class="metrics-grid">
+        <article class="metric-card">
+          <span class="label" id="uResLabel">Analitik Sonuç (SI)</span>
+          <strong id="uAnalytic">—</strong>
+          <small id="uDim">Boyut: —</small>
+        </article>
+        <article class="metric-card">
+          <span class="label">Monte Carlo (Medyan · 68% CI)</span>
+          <strong id="uMc">—</strong>
+          <small id="uSkew">Çarpıklık (Skew): —</small>
+        </article>
+        <article class="metric-card">
+          <span class="label">Baskın Hata Kaynağı</span>
+          <strong id="uDominant">—</strong>
+          <small id="uAction">—</small>
+        </article>
+        <article class="metric-card">
+          <span class="label">Korelasyon & Doğrusallık</span>
+          <strong id="uCorrEffect">—</strong>
+          <small id="uNonlin">Analitik vs MC: —</small>
+        </article>
+      </div>
+
+      <article class="chart-card lineage-card">
+        <div class="card-header">
+          <div>
+            <h2>Deney Soy Ağacı (Uncertainty DAG)</h2>
+            <span class="subtitle">Giriş düğüm çerçeveleri hata katkısına göre renklenir · kesikli çizgiler korelasyon (ρ)</span>
+          </div>
+          <div class="legend">
+            <span class="lg ch1">Ölçüm</span>
+            <span class="lg cfd">Türetilmiş Adım</span>
+            <span class="lg op">Hedef Çıktı</span>
+            <span class="lg thresh">Korelasyon ρ</span>
+          </div>
+        </div>
+        <canvas id="dagCanvas"></canvas>
+      </article>
+
+      <div class="bottom-charts">
+        <article class="chart-card">
+          <div class="card-header">
+            <div>
+              <h2>Hata Bütçesi Röntgeni (Varyans Payı %)</h2>
+              <span class="subtitle">Pozitif katkı (mavi/kehribar) vs. negatif hata iptali (yeşil)</span>
+            </div>
+          </div>
+          <canvas id="budgetCanvas"></canvas>
+        </article>
+
+        <article class="chart-card">
+          <div class="card-header">
+            <div>
+              <h2>Monte Carlo vs. Analitik Gauss Dağılımı</h2>
+              <span class="subtitle">Doğrusal olmayan bozulma ve asimetri kontrolü</span>
+            </div>
+            <div class="legend">
+              <span class="lg ch1">Monte Carlo</span>
+              <span class="lg ch2">Analitik Gauss</span>
+            </div>
+          </div>
+          <canvas id="mcCanvas"></canvas>
+        </article>
+      </div>
+
+      <article class="chart-card">
+        <div class="card-header">
+          <div>
+            <h2>Yayına Hazır LaTeX Hata Bütçesi Tablosu</h2>
+            <span class="subtitle">Doğrudan lab raporuna veya makaleye yapıştırılabilir</span>
+          </div>
+        </div>
+        <pre id="uLatexPreview" class="latex-box">—</pre>
+      </article>
     </section>
   </main>
 

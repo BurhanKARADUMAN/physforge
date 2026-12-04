@@ -65,11 +65,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "phys-uncertainty-graph"
+version = "0.1.0"
+dependencies = [
+ "phys-core",
+]
+
+[[package]]
 name = "phys-wasm-bridge"
 version = "0.1.0"
 dependencies = [
  "phys-core",
  "phys-signal-chain",
+ "phys-uncertainty-graph",
  "serde",
  "serde-wasm-bindgen",
  "wasm-bindgen",

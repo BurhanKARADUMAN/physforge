@@ -4,12 +4,17 @@ use phys_signal_chain::{
     generate_coincident_pair_events, quantize_waveform, simulate_analog_channel, AdcParams,
     CfdParams, DeadTimeModel, DetectorParams, DiscriminatorParams, Rng, SipmEffects, TiaParams,
 };
+use phys_uncertainty_graph::{parse_formula_script, UncertaintyGraph};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
+// ============================================================================
+// MODÜL 5: DEDEKTÖR & SİNYAL ZİNCİRİ LABI
+// ============================================================================
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct SignalChainConfig {
-    pub detector_preset: String, // "pmt" | "sipm"
+    pub detector_preset: String,
     pub true_pair_rate_khz: f64,
     pub bg_rate_khz: f64,
     pub flight_offset_ns: f64,
@@ -113,7 +118,7 @@ pub fn run_signal_chain_internal(cfg: &SignalChainConfig) -> Result<SignalChainO
         v_max: 3.3,
     };
 
-    let sample_rate_hz = 1.0e9; // 1 GS/s (1 ns/örnek)
+    let sample_rate_hz = 1.0e9;
     let duration_s = cfg.duration_us.clamp(20.0, 500.0) * 1.0e-6;
     let dead_time_s = cfg.dead_time_ns.clamp(5.0, 500.0) * 1.0e-9;
     let threshold_v = cfg.threshold_mv.clamp(1.0, 2000.0) * 1.0e-3;
@@ -172,7 +177,6 @@ pub fn run_signal_chain_internal(cfg: &SignalChainConfig) -> Result<SignalChainO
     let dt_analysis =
         analyze_dead_time_and_pileup(&ev1, &trig1, duration_s, dead_time_s, pileup_window_s);
 
-    // Eşzamanlılık zaman istatistikleri (mean, sigma, FWHM)
     let (mean_dt_ns, std_dt_ns, fwhm_dt_ns) = if !report.delta_t_s.is_empty() {
         let n = report.delta_t_s.len() as f64;
         let mean_s = report.delta_t_s.iter().sum::<f64>() / n;
@@ -188,7 +192,6 @@ pub fn run_signal_chain_internal(cfg: &SignalChainConfig) -> Result<SignalChainO
         (None, None, None)
     };
 
-    // Histogram (41 kutu, -window_ns .. +window_ns)
     let n_bins = 41usize;
     let win_ns = cfg.coincidence_window_ns.clamp(2.0, 100.0);
     let bin_width = (2.0 * win_ns) / (n_bins as f64);
@@ -204,7 +207,6 @@ pub fn run_signal_chain_internal(cfg: &SignalChainConfig) -> Result<SignalChainO
         .map(|i| -win_ns + ((i as f64) + 0.5) * bin_width)
         .collect();
 
-    // Osiloskop odak penceresi: eşzamanlı olayların merkezine odaklan (250 ns pencere)
     let mut focus_times: Vec<f64> = Vec::new();
     let mut j_scan = 0usize;
     for &ta in &t1 {
@@ -227,12 +229,15 @@ pub fn run_signal_chain_internal(cfg: &SignalChainConfig) -> Result<SignalChainO
     };
     let center_s = focus_times.get(focus_used).copied().unwrap_or(0.0);
 
-    let scope_samples = 300usize; // 300 ns pencere @ 1 GS/s
+    let scope_samples = 300usize;
     let center_idx = (center_s * sample_rate_hz).round() as usize;
-    let start_idx = center_idx.saturating_sub(80).min(q1.len().saturating_sub(scope_samples));
+    let start_idx = center_idx
+        .saturating_sub(80)
+        .min(q1.len().saturating_sub(scope_samples));
     let end_idx = (start_idx + scope_samples).min(q1.len());
 
-    let delay_pad = ((cfg.cfd_delay_ns.clamp(0.5, 30.0) * 1.0e-9 * sample_rate_hz).ceil() as usize) + 4;
+    let delay_pad =
+        ((cfg.cfd_delay_ns.clamp(0.5, 30.0) * 1.0e-9 * sample_rate_hz).ceil() as usize) + 4;
     let cfd_start = start_idx.saturating_sub(delay_pad);
     let cfd_full = compute_cfd_waveform(
         &q1[cfd_start..end_idx],
@@ -256,7 +261,6 @@ pub fn run_signal_chain_internal(cfg: &SignalChainConfig) -> Result<SignalChainO
         .filter(|&t| t >= t_start_ns && t <= t_end_ns)
         .collect();
 
-    // Knoll ölü zaman eğrisi (0 .. 4 / dead_time_s)
     let curve_pts = 48usize;
     let max_rate_hz = (4.0 / dead_time_s).max(dt_analysis.true_rate_hz * 1.3);
     let mut true_rate_mhz = Vec::with_capacity(curve_pts);
@@ -309,7 +313,9 @@ pub fn run_signal_chain_internal(cfg: &SignalChainConfig) -> Result<SignalChainO
             fwhm_dt_ns,
             pileup_fraction_pct: dt_analysis.pileup_fraction * 100.0,
             efficiency_pct: dt_analysis.observed_efficiency * 100.0,
-            corrected_rate_khz: dt_analysis.non_paralyzable_corrected_rate_hz.map(|r| r * 1.0e-3),
+            corrected_rate_khz: dt_analysis
+                .non_paralyzable_corrected_rate_hz
+                .map(|r| r * 1.0e-3),
         },
     })
 }
@@ -319,6 +325,175 @@ pub fn run_signal_chain_sim(config_js: JsValue) -> Result<JsValue, JsValue> {
     let cfg: SignalChainConfig = serde_wasm_bindgen::from_value(config_js)
         .map_err(|e| JsValue::from_str(&format!("Config parse hatası: {e}")))?;
     let out = run_signal_chain_internal(&cfg).map_err(|e| JsValue::from_str(&e))?;
+    serde_wasm_bindgen::to_value(&out)
+        .map_err(|e| JsValue::from_str(&format!("Output serialize hatası: {e}")))
+}
+
+// ============================================================================
+// MODÜL 6: HATA BÜTÇESİ & DENEY SOY AĞACI MOTORU
+// ============================================================================
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct InputDto {
+    pub name: String,
+    pub value: f64,
+    pub uncertainty: f64,
+    pub unit: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CorrelationDto {
+    pub var_a: String,
+    pub var_b: String,
+    pub rho: f64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct UncertaintyConfig {
+    pub inputs: Vec<InputDto>,
+    pub correlations: Vec<CorrelationDto>,
+    pub script: String,
+    pub mc_samples: usize,
+    pub seed: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DirectBudgetDto {
+    pub name: String,
+    pub value_si: f64,
+    pub uncertainty_si: f64,
+    pub sensitivity: f64,
+    pub sigma_component: f64,
+    pub share_pct: f64,
+    pub halving_reduction_pct: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CovarianceBudgetDto {
+    pub var_a: String,
+    pub var_b: String,
+    pub rho: f64,
+    pub share_pct: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct StepDto {
+    pub name: String,
+    pub expression: String,
+    pub value_si: f64,
+    pub uncertainty_si: f64,
+    pub dimension: String,
+    pub depends_on: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MonteCarloDto {
+    pub samples: usize,
+    pub valid_samples: usize,
+    pub mean: f64,
+    pub std_dev: f64,
+    pub p025: f64,
+    pub p16: f64,
+    pub median: f64,
+    pub p84: f64,
+    pub p975: f64,
+    pub skewness: f64,
+    pub hist_centers: Vec<f64>,
+    pub hist_density: Vec<f64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UncertaintyOutput {
+    pub target_name: String,
+    pub value_si: f64,
+    pub analytic_sigma_si: f64,
+    pub uncorrelated_sigma_si: f64,
+    pub dimension: String,
+    pub direct_budget: Vec<DirectBudgetDto>,
+    pub covariance_budget: Vec<CovarianceBudgetDto>,
+    pub steps: Vec<StepDto>,
+    pub monte_carlo: MonteCarloDto,
+    pub nonlinearity_ratio_pct: f64,
+    pub latex_table: String,
+}
+
+pub fn run_uncertainty_internal(cfg: &UncertaintyConfig) -> Result<UncertaintyOutput, String> {
+    let mut graph = UncertaintyGraph::new();
+    for inp in &cfg.inputs {
+        graph.add_input(&inp.name, inp.value, inp.uncertainty, &inp.unit)?;
+    }
+    for c in &cfg.correlations {
+        graph.add_correlation(&c.var_a, &c.var_b, c.rho)?;
+    }
+    parse_formula_script(&mut graph, &cfg.script)?;
+
+    let eval = graph.evaluate(None, cfg.mc_samples, cfg.seed)?;
+
+    Ok(UncertaintyOutput {
+        target_name: eval.target_name,
+        value_si: eval.value_si,
+        analytic_sigma_si: eval.analytic_sigma_si,
+        uncorrelated_sigma_si: eval.uncorrelated_sigma_si,
+        dimension: eval.dimension.to_string(),
+        direct_budget: eval
+            .direct_budget
+            .into_iter()
+            .map(|d| DirectBudgetDto {
+                name: d.name,
+                value_si: d.value_si,
+                uncertainty_si: d.uncertainty_si,
+                sensitivity: d.sensitivity,
+                sigma_component: d.sigma_component,
+                share_pct: d.share_pct,
+                halving_reduction_pct: d.halving_reduction_pct,
+            })
+            .collect(),
+        covariance_budget: eval
+            .covariance_budget
+            .into_iter()
+            .map(|c| CovarianceBudgetDto {
+                var_a: c.var_a,
+                var_b: c.var_b,
+                rho: c.rho,
+                share_pct: c.share_pct,
+            })
+            .collect(),
+        steps: eval
+            .steps
+            .into_iter()
+            .map(|s| StepDto {
+                name: s.name,
+                expression: s.expression,
+                value_si: s.value_si,
+                uncertainty_si: s.uncertainty_si,
+                dimension: s.dimension.to_string(),
+                depends_on: s.depends_on,
+            })
+            .collect(),
+        monte_carlo: MonteCarloDto {
+            samples: eval.monte_carlo.samples,
+            valid_samples: eval.monte_carlo.valid_samples,
+            mean: eval.monte_carlo.mean,
+            std_dev: eval.monte_carlo.std_dev,
+            p025: eval.monte_carlo.p025,
+            p16: eval.monte_carlo.p16,
+            median: eval.monte_carlo.median,
+            p84: eval.monte_carlo.p84,
+            p975: eval.monte_carlo.p975,
+            skewness: eval.monte_carlo.skewness,
+            hist_centers: eval.monte_carlo.hist_centers,
+            hist_density: eval.monte_carlo.hist_density,
+        },
+        nonlinearity_ratio_pct: eval.nonlinearity_ratio_pct,
+        latex_table: eval.latex_table,
+    })
+}
+
+#[wasm_bindgen]
+pub fn run_uncertainty_graph(config_js: JsValue) -> Result<JsValue, JsValue> {
+    let cfg: UncertaintyConfig = serde_wasm_bindgen::from_value(config_js)
+        .map_err(|e| JsValue::from_str(&format!("Config parse hatası: {e}")))?;
+    let out = run_uncertainty_internal(&cfg).map_err(|e| JsValue::from_str(&e))?;
     serde_wasm_bindgen::to_value(&out)
         .map_err(|e| JsValue::from_str(&format!("Output serialize hatası: {e}")))
 }
@@ -357,5 +532,25 @@ mod tests {
         assert_eq!(out.histogram.counts.len(), 41);
         assert!(out.metrics.coincidences > 5);
         assert!(out.metrics.analytical_noise_rms_uv > 10.0);
+    }
+
+    #[test]
+    fn wasm_bridge_uncertainty_graph_runs_beer_lambert() {
+        let cfg = UncertaintyConfig {
+            inputs: vec![
+                InputDto { name: "I".into(), value: 420.0, uncertainty: 18.0, unit: "counts".into() },
+                InputDto { name: "I0".into(), value: 1000.0, uncertainty: 35.0, unit: "counts".into() },
+                InputDto { name: "d".into(), value: 2.5, uncertainty: 0.05, unit: "cm".into() },
+            ],
+            correlations: vec![CorrelationDto { var_a: "I".into(), var_b: "I0".into(), rho: 0.85 }],
+            script: "T = I / I0\nmu = -ln(T) / d".into(),
+            mc_samples: 5000,
+            seed: 42,
+        };
+        let out = run_uncertainty_internal(&cfg).unwrap();
+        assert_eq!(out.target_name, "mu");
+        assert_eq!(out.dimension, "m^-1");
+        assert!(out.analytic_sigma_si < out.uncorrelated_sigma_si);
+        assert!(out.latex_table.contains("\\begin{table}"));
     }
 }
