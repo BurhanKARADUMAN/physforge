@@ -1,0 +1,2 @@
+validation/reference-data/**/*.csv text eol=lf
+validation/reference-data/**/*.json text eol=lf
