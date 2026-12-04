@@ -46,9 +46,23 @@ jobs:
         run: |
           python3 validation/run_numerical_validation.py
           python3 validation/run_level5_validation.py --validate-templates
+          python3 validation/fetch_external_benchmarks.py
+          python3 validation/run_external_benchmarks.py --output validation/reports/external_benchmark_report.json
+          python3 -m unittest discover -s validation -p "test_external_benchmarks.py"
+          cargo run -p phys-depth-dose --bin proton-profile-benchmark -- validation/external-benchmarks/data/proton_water_50k validation/external-benchmarks/data/proton_water_50k/quantitative_metrics.csv validation/reports/proton_depth_dose_rust_report.json
 
       - name: Run JavaScript & VS Code extension tests (Node.js)
         run: node --test tests/js/*.test.mjs
+
+      - name: Upload external benchmark report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: physforge-external-benchmark-report
+          path: |
+            validation/reports/external_benchmark_report.json
+            validation/reports/proton_depth_dose_rust_report.json
+          if-no-files-found: warn
 
       - name: Install wasm-pack
         run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh

@@ -5,3 +5,4 @@ pkg/
 __pycache__/
 *.pyc
 *.vsix
+/validation/external-benchmarks/data/
