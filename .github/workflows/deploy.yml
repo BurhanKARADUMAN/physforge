@@ -3,12 +3,13 @@ name: CI & Deploy PhysForge to GitHub Pages
 on:
   push:
     branches: ["master", "main", "quality/**"]
+    tags: ["v*"]
   pull_request:
     branches: ["master", "main"]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -57,6 +58,17 @@ jobs:
           wasm-pack build crates/wasm-bridge --target web --out-dir ../../apps/web/pkg
           wasm-pack build crates/wasm-bridge --target nodejs --out-dir ../../apps/vscode-ext/wasm
           rm -f apps/web/pkg/.gitignore
+          rm -f apps/vscode-ext/wasm/.gitignore
+
+      - name: Package VS Code extension (.vsix)
+        working-directory: apps/vscode-ext
+        run: npx --yes @vscode/vsce package --no-dependencies -o physforge-latex-linter.vsix
+
+      - name: Upload VS Code extension artifact (.vsix)
+        uses: actions/upload-artifact@v4
+        with:
+          name: physforge-vscode-ext-vsix
+          path: apps/vscode-ext/physforge-latex-linter.vsix
 
       - name: Upload GitHub Pages artifact
         if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main')
@@ -75,3 +87,26 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download VS Code extension artifact (.vsix)
+        uses: actions/download-artifact@v4
+        with:
+          name: physforge-vscode-ext-vsix
+          path: vsix
+
+      - name: Create or update GitHub Release with .vsix
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" vsix/physforge-latex-linter.vsix --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" vsix/physforge-latex-linter.vsix \
+              --title "PhysForge ${GITHUB_REF_NAME}" \
+              --generate-notes
+          fi

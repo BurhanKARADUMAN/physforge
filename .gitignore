@@ -2,3 +2,6 @@
 node_modules/
 dist/
 pkg/
+__pycache__/
+*.pyc
+*.vsix
