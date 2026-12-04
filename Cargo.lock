@@ -61,6 +61,10 @@ name = "phys-daq-dsp"
 version = "2.1.0"
 
 [[package]]
+name = "phys-depth-dose"
+version = "2.1.0"
+
+[[package]]
 name = "phys-latex-linter"
 version = "2.1.0"
 dependencies = [

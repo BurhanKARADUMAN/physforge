@@ -1,0 +1,13 @@
+[package]
+name = "phys-depth-dose"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "1D proton depth-dose profile analysis and external GATE reference comparison"
+
+[lib]
+crate-type = ["rlib"]
+
+[[bin]]
+name = "proton-profile-benchmark"
+path = "src/main.rs"

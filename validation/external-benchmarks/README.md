@@ -1,44 +1,68 @@
-# PhysForge external reference benchmarks (first tranche)
+# PhysForge External Reference Benchmarks
 
-This folder defines a pinned, reproducible benchmark input set. It deliberately separates external simulation evidence from experimental validation.
+This directory defines pinned, reproducible GATE/Geant4 Monte Carlo reference
+inputs. The evidence is explicitly separated from experimental validation.
 
 ## Included datasets
 
-| Dataset | Input | What is recomputed | What it does **not** establish |
+| Dataset | Input | Recomputed / checked quantities | Important exclusions |
 |---|---|---|---|
-| RadiantDAQ fluorescence control | 4 event-level CSV exports (40,000 incident 511 keV gamma histories) + source run metrics | per-seed event counts, 400–440 keV and 490–520 keV counts, Wilson intervals, Fisher exact test | PMT/SiPM response, optical collection, experimental resolution, absolute detector efficiency, global fluorescence-off physics |
-| Proton GATE physics-list campaign | 36 run-level rows (1.8 million proton histories) | group means, sample SD, SEM, Student-t intervals (df=2), comparison with rounded published means | Raw voxel/phase-space reproduction, CSDA range, measured dose, clinical dosimetry, systematic uncertainty |
+| RadiantDAQ fluorescence control | Four event-level CSV exports plus run metrics; 40,000 incident 511 keV gamma histories | Event counts, 400-440 keV and 490-520 keV windows, Wilson intervals, Fisher exact test | No optical collection, SiPM/PMT response, experimental resolution, or absolute detector efficiency |
+| Proton GATE physics-list campaign | 36 run-level rows; 1.8 million proton histories | Group means, sample SD, SEM, Student-t intervals across three seeds | No raw MHD/RAW volumes or event-level secondaries; R80 is not CSDA range |
+| Proton water depth profiles | Four 400-bin profiles at 70, 100, 150, 200 MeV; 50,000 primaries each; 1 mm bins | Rust recomputation of peak depth, distal R80/R20, falloff, integrated Edep, scored fraction, and peak/entrance ratio | One seed per energy; EM-only; not measured dose or clinical dosimetry |
 
-The datasets and their source commit pins, paths and SHA-256 values are in `manifest.json`. Files are downloaded by `validation/fetch_external_benchmarks.py` and hash-checked before being saved. The benchmark runner repeats the hashes before analysis.
+The immutable source commit IDs, paths, SHA-256 values and Git blob IDs are in
+`manifest.json`. `validation/fetch_external_benchmarks.py` downloads source
+files only from those pinned commits and validates hashes before saving them.
+The `validation/run_external_benchmarks.py` runner repeats the content-hash
+checks before its statistical reaggregation.
 
 ## Run locally (Windows PowerShell)
 
-From the PhysForge repository root, on the dedicated feature branch:
+From the PhysForge repository root:
 
 ```powershell
-python validation/fetch_external_benchmarks.py
-python validation/run_external_benchmarks.py --output validation/reports/external_benchmark_report.json
-python -m unittest discover -s validation -p "test_external_benchmarks.py"
+py -3 validation/fetch_external_benchmarks.py
+py -3 validation/run_external_benchmarks.py --output validation/reports/external_benchmark_report.json
+py -3 -m unittest discover -s validation -p "test_external_benchmarks.py"
+cargo test -p phys-depth-dose
+cargo run -p phys-depth-dose --bin proton-profile-benchmark -- validation/external-benchmarks/data/proton_water_50k validation/external-benchmarks/data/proton_water_50k/quantitative_metrics.csv validation/reports/proton_depth_dose_rust_report.json
 ```
 
-If the `python` command is not available but the Windows Python launcher is installed, use `py -3` in place of `python`.
+Downloaded source CSVs are excluded from Git by `.gitignore` and are fetched
+again in CI. The Proton GATE repository has no repository-level LICENSE at the
+pinned commit; its CSVs are attributed to the source repository and are not
+redistributed in this repository.
 
 ## Evidence and interpretation rules
 
-- Both sources are Monte Carlo simulation exports produced with GATE 9.4 / Geant4 11.2.2. They are **not** independent laboratory measurements.
-- RadiantDAQ's source repository states that native ROOT files and complete raw histories are not part of the public archive; we can verify the published derived CSV exports, not byte-level reproduce the native ROOT contents.
-- RadiantDAQ's 40k control changes crystal-region fluorescence flags. Do not call it a global fluorescence-off test. The 327 selected ROI tracks do not imply 100% detection efficiency.
-- Proton GATE provides run-level summaries but not the original per-run MHD/RAW volumes, full logs or event-level secondaries. R80 is a distal profile crossing, not CSDA range.
-- The Proton GATE repository did not contain a repository-level LICENSE file at the pinned commit. The dataset is attributed to the same author account. Do not redistribute it outside this project without confirming rights.
-- These benchmarks validate provenance checks and independent statistical reaggregation. They do not turn PhysForge's simplified PMT/SiPM or TIA models into experimentally validated models.
+- All three sources are GATE/Geant4 simulation exports, not independent
+  laboratory measurements.
+- RadiantDAQ native ROOT files and complete raw histories are not included in
+  the public archive. Its fluorescence switch is a crystal-region override,
+  not a global fluorescence-off test. The 327 selected ROI events are not an
+  absolute detection efficiency.
+- The 36-run proton physics-list campaign has three independent seeds for each
+  physics/energy group, but only run-level summary rows are published. Its
+  confidence intervals describe between-seed sampling and exclude systematic
+  effects.
+- The four water depth profiles are a separate EM-only (`emstandard_opt3`)
+  campaign with one seed per energy. They contain energy deposition per
+  primary per 1 mm scoring bin, not absorbed dose in Gy.
+- The Rust `phys-depth-dose` crate independently reimplements the profile
+  calculations and compares them with the source `quantitative_metrics.csv`.
+  Because that summary was derived from the same profile exports, this is an
+  implementation/processing consistency check, not an independent measurement
+  or validation of Geant4 physics.
+- R80 is the distal 80% crossing of the scored energy-deposition profile. It is
+  not CSDA range. The companion PSTAR reference is reported only as context and
+  is not used as a like-for-like validation target.
+- These checks do not experimentally validate PhysForge's PMT, SiPM, TIA,
+  optical-response or proton-transport physics models.
 
 ## CI
 
-The feature-branch workflow should run both:
-
-```bash
-python3 validation/run_external_benchmarks.py
-python3 -m unittest discover -s validation -p "test_external_benchmarks.py"
-```
-
-The helper `apply_external_benchmarks.ps1` inserts those commands into the existing Python validation step without replacing or editing any existing dataset or source file.
+The feature-branch workflow fetches and verifies all pinned data, runs the
+Python statistical reaggregation and tests, runs the Rust depth-profile
+comparison, then uploads both JSON reports as the
+`physforge-external-benchmark-report` Actions artifact.

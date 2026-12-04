@@ -171,6 +171,101 @@
           "provenance_note": "The initial PhysForge manifest SHA-256 did not match the bytes at the pinned source commit. The corrected SHA-256 was computed from the downloaded 5853-byte CSV. The Git blob SHA-1 was independently matched against the file object returned by GitHub for the pinned commit."
         }
       ]
+    },
+    "proton_water_50k_depth_profiles": {
+      "repository": "BurhanKARADUMAN/Proton-Therapy-GATE-Simulation",
+      "source_commit": "26c85c5d855f3a132cd164695ee64e091bbe9a83",
+      "source_commit_date": "2026-11-13T22:17:57Z",
+      "software": "GATE 9.4 / Geant4 11.2.2",
+      "description": "Four 50,000-primary monoenergetic proton energy-deposition profiles in homogeneous water, one independently seeded run per energy, with 1 mm longitudinal bins.",
+      "physics_configuration": "emstandard_opt3 (electromagnetic-only)",
+      "license": "No repository-level LICENSE file was present at the pinned source commit. Data are fetched at runtime from the attributed source repository and are not redistributed in this repository.",
+      "limitations": [
+        "One random seed per incident energy; these four profiles do not support an across-seed uncertainty estimate.",
+        "The source contains scored energy deposition per primary per 1 mm bin, not absorbed dose in Gy.",
+        "R80 is a distal energy-deposition profile crossing, not CSDA range. The PSTAR CSDA values in the companion summary are not a like-for-like comparator.",
+        "The companion quantitative_metrics.csv is a derived summary of these same four profiles. The Rust comparison is an independent implementation/reaggregation check, not an independent measurement or independent physics validation.",
+        "The selected physics configuration is EM-only and does not provide a hadronic-physics validation benchmark.",
+        "The geometry is a simplified 40 cm homogeneous water box, not a clinical treatment-planning geometry."
+      ],
+      "reference": {
+        "incident_energies_MeV": [
+          70,
+          100,
+          150,
+          200
+        ],
+        "primaries_per_profile": 50000,
+        "random_seeds": {
+          "70": 111799,
+          "100": 114829,
+          "150": 119879,
+          "200": 124929
+        },
+        "bin_count": 400,
+        "bin_width_mm": 1.0,
+        "profile_value": "edep_MeV_per_primary_per_1mm_bin",
+        "peak_to_entrance_ratio_definition": "peak divided by arithmetic mean of the first five 1 mm entrance bins"
+      },
+      "files": [
+        {
+          "id": "proton_water_profile_70MeV",
+          "source_path": "results/gate9-water-50k/data/E070_N50000_R0_profile.csv",
+          "local_path": "validation/external-benchmarks/data/proton_water_50k/E070_N50000_R0_profile.csv",
+          "sha256": "f3f843efc0c8ea5e95d632d7bc3d61c0e7f471adf64a56b01ed99d382196e419",
+          "git_blob_sha1": "275222a1c33a2c3f0996a7af75383cc1e49d82ee",
+          "size_bytes": 4338,
+          "kind": "depth_profile",
+          "energy_MeV": 70,
+          "primaries": 50000,
+          "seed": 111799
+        },
+        {
+          "id": "proton_water_profile_100MeV",
+          "source_path": "results/gate9-water-50k/data/E100_N50000_R0_profile.csv",
+          "local_path": "validation/external-benchmarks/data/proton_water_50k/E100_N50000_R0_profile.csv",
+          "sha256": "1741c1323ddd0fd757e35b7918397c20ace539780606ba7511ffe9ada2b9b8f1",
+          "git_blob_sha1": "7a3e6180225172159b2a605ce4b27cb3c2771bf1",
+          "size_bytes": 4747,
+          "kind": "depth_profile",
+          "energy_MeV": 100,
+          "primaries": 50000,
+          "seed": 114829
+        },
+        {
+          "id": "proton_water_profile_150MeV",
+          "source_path": "results/gate9-water-50k/data/E150_N50000_R0_profile.csv",
+          "local_path": "validation/external-benchmarks/data/proton_water_50k/E150_N50000_R0_profile.csv",
+          "sha256": "801dacfb1a53492dbabff94c9bcd691327d2e3396a2299a735d421c83de7c99b",
+          "git_blob_sha1": "25a663596d6b913c2bd1d81aee32ea2028c0a9d3",
+          "size_bytes": 5652,
+          "kind": "depth_profile",
+          "energy_MeV": 150,
+          "primaries": 50000,
+          "seed": 119879
+        },
+        {
+          "id": "proton_water_profile_200MeV",
+          "source_path": "results/gate9-water-50k/data/E200_N50000_R0_profile.csv",
+          "local_path": "validation/external-benchmarks/data/proton_water_50k/E200_N50000_R0_profile.csv",
+          "sha256": "8caea730bf83c11dbfd47db0861ce0dcbbebbe4c9401787437ea0be30b555013",
+          "git_blob_sha1": "4fe60e616fb6e51e26a473498a0befd16a1b53fa",
+          "size_bytes": 7065,
+          "kind": "depth_profile",
+          "energy_MeV": 200,
+          "primaries": 50000,
+          "seed": 124929
+        },
+        {
+          "id": "proton_water_profile_quantitative_metrics",
+          "source_path": "results/gate9-water-50k/data/quantitative_metrics.csv",
+          "local_path": "validation/external-benchmarks/data/proton_water_50k/quantitative_metrics.csv",
+          "sha256": "6e38b45e34740c261cf81ea9b14c780332dfe656af5dd6a6b5556f933277e6f9",
+          "git_blob_sha1": "9c676340e9d9fbfb44bc757655977936289f7a1a",
+          "size_bytes": 1058,
+          "kind": "profile_reference_metrics"
+        }
+      ]
     }
   }
 }

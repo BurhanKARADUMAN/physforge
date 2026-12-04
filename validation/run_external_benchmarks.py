@@ -53,15 +53,28 @@ def read_csv(path: Path, required: set[str]) -> list[dict[str, str]]:
     return rows
 
 
+def git_blob_sha1_file(path: Path) -> str:
+    payload = path.read_bytes()
+    header = f"blob {len(payload)}\0".encode("ascii")
+    return hashlib.sha1(header + payload).hexdigest()
+
+
 def verify_manifest_files(manifest: dict[str, Any]) -> dict[str, str]:
     verified: dict[str, str] = {}
     for dataset in manifest["datasets"].values():
         for item in dataset["files"]:
             path = ROOT.parent / item["local_path"]
             require(path.is_file(), f"Missing data file {path}; run validation/fetch_external_benchmarks.py first")
-            actual = sha256_file(path)
-            require(actual == item["sha256"], f"SHA-256 mismatch for {item['id']}: expected {item['sha256']}, got {actual}")
-            verified[item["id"]] = actual
+            actual_sha256 = sha256_file(path)
+            expected_sha256 = item.get("sha256")
+            expected_blob = item.get("git_blob_sha1")
+            require(expected_sha256 or expected_blob, f"{item['id']}: manifest has no content hash")
+            if expected_sha256:
+                require(actual_sha256 == expected_sha256, f"SHA-256 mismatch for {item['id']}: expected {expected_sha256}, got {actual_sha256}")
+            if expected_blob:
+                actual_blob = git_blob_sha1_file(path)
+                require(actual_blob == expected_blob, f"Git blob SHA-1 mismatch for {item['id']}: expected {expected_blob}, got {actual_blob}")
+            verified[item["id"]] = actual_sha256
     return verified
 
 

@@ -465,6 +465,11 @@
   },
   "sha256_verified_files": {
     "proton_gate_run_metrics": "972d4242bca2b19b49178b0420ce281ade4854a88f6727a55ce49388aa065273",
+    "proton_water_profile_100MeV": "1741c1323ddd0fd757e35b7918397c20ace539780606ba7511ffe9ada2b9b8f1",
+    "proton_water_profile_150MeV": "801dacfb1a53492dbabff94c9bcd691327d2e3396a2299a735d421c83de7c99b",
+    "proton_water_profile_200MeV": "8caea730bf83c11dbfd47db0861ce0dcbbebbe4c9401787437ea0be30b555013",
+    "proton_water_profile_70MeV": "f3f843efc0c8ea5e95d632d7bc3d61c0e7f471adf64a56b01ed99d382196e419",
+    "proton_water_profile_quantitative_metrics": "6e38b45e34740c261cf81ea9b14c780332dfe656af5dd6a6b5556f933277e6f9",
     "radiant_off_seed8457101": "cd569387d68ec568a55264a0c2a471c7c9edcde8e935f8e520d879bd3dffe122",
     "radiant_off_seed8457202": "e8f068be5ae6f86967d22c71d43bcaca5d6d42bb7a2c0b3385eac70efad192eb",
     "radiant_on_seed8457101": "b6f595776907de721c291b8d231002ce4622a33b308df6cdecb2b9e75f5a271c",

@@ -61,7 +61,7 @@ class SourceDatasetTests(unittest.TestCase):
     def test_pinned_external_datasets_reaggregate(self):
         report = build_report()
         self.assertEqual(report["status"], "PASS")
-        self.assertEqual(len(report["sha256_verified_files"]), 6)
+        self.assertEqual(len(report["sha256_verified_files"]), 11)
         radiant = report["radiantdaq_fluorescence"]
         self.assertEqual(radiant["condition_totals"]["ON"]["roi_400_440"], 327)
         self.assertEqual(radiant["condition_totals"]["OFF"]["roi_400_440"], 0)
