@@ -1,4 +1,9 @@
-import init, { run_signal_chain_sim, run_uncertainty_graph } from "./pkg/phys_wasm_bridge.js";
+import init, {
+  run_signal_chain_sim,
+  run_uncertainty_graph,
+  process_daq_frame,
+} from "./pkg/phys_wasm_bridge.js";
+import { initDaqModule } from "./modules/daq.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -7,10 +12,13 @@ let focusIndex = 0;
 let seed = 2026;
 let lastSignalOutput = null;
 let lastUncertaintyOutput = null;
+let daqController = null;
 
-// ============================================================================
-// ORTAK CANVAS YARDIMCILARI
-// ============================================================================
+function setStatus(text, isError = false) {
+  const el = $("statusText");
+  el.textContent = text;
+  el.style.color = isError ? "#f87171" : "#34d399";
+}
 
 function prepCanvas(canvas) {
   const dpr = window.devicePixelRatio || 1;
@@ -322,7 +330,7 @@ function runAndRenderSignal() {
   drawScope(lastSignalOutput);
   drawHistogram(lastSignalOutput);
   drawDeadTimeCurve(lastSignalOutput);
-  $("statusText").textContent = `WASM hazır · ${elapsed.toFixed(1)} ms`;
+  setStatus(`WASM hazır · ${elapsed.toFixed(1)} ms`);
 }
 
 // ============================================================================
@@ -501,7 +509,6 @@ function drawDag(output) {
   const inputs = uState.inputs;
   const steps = output.steps;
 
-  // Katmanları belirle: 0 = girişler, 1.. = bağımlılık derinliğine göre adımlar
   const depthMap = new Map();
   inputs.forEach((inp) => depthMap.set(inp.name, 0));
   steps.forEach((st) => {
@@ -538,7 +545,7 @@ function drawDag(output) {
     });
   });
 
-  const padX = 85;
+  const padX = 115;
   const boxW = 148;
   const boxH = 44;
   const posMap = new Map();
@@ -552,7 +559,6 @@ function drawDag(output) {
     });
   });
 
-  // 1. Korelasyon eğrileri (giriş katmanı içinde kesikli kırmızı yay)
   for (const c of uState.correlations) {
     if (c.rho === 0) continue;
     const pA = posMap.get(c.var_a);
@@ -563,19 +569,18 @@ function drawDag(output) {
     ctx.lineWidth = 1.6;
     ctx.setLineDash([4, 3]);
     ctx.beginPath();
-    const ctrlX = Math.max(14, pA.x - boxW / 2 - 34);
+    const ctrlX = Math.max(12, pA.x - boxW / 2 - 36);
     ctx.moveTo(pA.x - boxW / 2, pA.y);
     ctx.quadraticCurveTo(ctrlX, (pA.y + pB.y) / 2, pB.x - boxW / 2, pB.y);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.fillStyle = c.rho > 0 ? "#34d399" : "#f87171";
     ctx.font = "10px ui-monospace, Consolas, monospace";
-    ctx.textAlign = "center";
-    ctx.fillText(`ρ=${c.rho.toFixed(2)}`, ctrlX + 8, (pA.y + pB.y) / 2);
+    ctx.textAlign = "right";
+    ctx.fillText(`ρ=${c.rho.toFixed(2)}`, ctrlX + 16, (pA.y + pB.y) / 2 + 3);
     ctx.restore();
   }
 
-  // 2. Veri akış okları
   for (const st of steps) {
     const dst = posMap.get(st.name);
     if (!dst) continue;
@@ -594,7 +599,6 @@ function drawDag(output) {
       ctx.bezierCurveTo(midX, y1, midX, y2, x2, y2);
       ctx.stroke();
 
-      // Ok ucu
       ctx.fillStyle = "#5b779e";
       ctx.beginPath();
       ctx.moveTo(x2, y2);
@@ -605,7 +609,6 @@ function drawDag(output) {
     }
   }
 
-  // 3. Düğüm kutuları
   for (const { x, y, node } of posMap.values()) {
     const rx = x - boxW / 2;
     const ry = y - boxH / 2;
@@ -651,22 +654,21 @@ function drawBudgetBars(output) {
       kind: c.share_pct < 0 ? "cancel" : "cov_pos",
     });
   }
-
   if (items.length === 0) return;
 
-  const pad = { left: 105, right: 54, top: 16, bottom: 24 };
+  const pad = { left: 105, right: 58, top: 16, bottom: 24 };
   const plotW = w - pad.left - pad.right;
   const plotH = h - pad.top - pad.bottom;
 
   let minV = Math.min(0, ...items.map((i) => i.pct));
   let maxV = Math.max(100, ...items.map((i) => i.pct));
+  if (minV < 0) minV *= 1.15;
   const span = Math.max(10, maxV - minV);
   const xOf = (v) => pad.left + ((v - minV) / span) * plotW;
   const zeroX = xOf(0);
 
   drawGrid(ctx, pad, plotW, plotH, 5, Math.max(2, items.length));
 
-  // 0% dikey referans çizgisi
   ctx.strokeStyle = "#4b6282";
   ctx.lineWidth = 1.4;
   ctx.beginPath();
@@ -692,10 +694,15 @@ function drawBudgetBars(output) {
     ctx.textAlign = "right";
     ctx.fillText(item.label, pad.left - 8, cy + 4);
 
-    ctx.fillStyle = item.kind === "cancel" ? "#34d399" : "#cbd5e1";
-    ctx.textAlign = item.pct >= 0 ? "left" : "right";
-    const textX = item.pct >= 0 ? xVal + 6 : xVal - 6;
-    ctx.fillText(`${item.pct >= 0 ? "+" : ""}${item.pct.toFixed(1)}%`, textX, cy + 4);
+    ctx.fillStyle = item.kind === "cancel" ? "#080c12" : "#cbd5e1";
+    if (item.pct < 0 && bw > 56) {
+      ctx.textAlign = "left";
+      ctx.fillText(`${item.pct.toFixed(1)}%`, bx + 6, cy + 4);
+    } else {
+      ctx.fillStyle = item.kind === "cancel" ? "#34d399" : "#cbd5e1";
+      ctx.textAlign = "left";
+      ctx.fillText(`${item.pct >= 0 ? "+" : ""}${item.pct.toFixed(1)}%`, Math.max(zeroX, xVal) + 6, cy + 4);
+    }
   });
 
   ctx.fillStyle = "#8ea0b8";
@@ -744,7 +751,6 @@ function drawMcChart(output) {
     ctx.fillRect(pad.left + i * barW + 1, pad.top + plotH - bh, Math.max(1, barW - 2), bh);
   }
 
-  // Analitik Gauss eğrisi
   if (sig > 0) {
     ctx.strokeStyle = "#f59e0b";
     ctx.lineWidth = 2;
@@ -829,7 +835,7 @@ function runAndRenderUncertainty() {
     drawDag(lastUncertaintyOutput);
     drawBudgetBars(lastUncertaintyOutput);
     drawMcChart(lastUncertaintyOutput);
-    $("statusText").textContent = `WASM hazır · ${elapsed.toFixed(1)} ms`;
+    setStatus(`WASM hazır · ${elapsed.toFixed(1)} ms`);
   } catch (err) {
     errBox.textContent = String(err);
     errBox.classList.remove("hidden");
@@ -849,11 +855,9 @@ function switchTab(tabId) {
     view.classList.toggle("active", view.id === `view-${tabId}`);
   });
 
-  if (tabId === "signal-chain") {
-    runAndRenderSignal();
-  } else if (tabId === "uncertainty") {
-    runAndRenderUncertainty();
-  }
+  if (daqController) daqController.setVisible(tabId === "daq");
+  if (tabId === "signal-chain") runAndRenderSignal();
+  else if (tabId === "uncertainty") runAndRenderUncertainty();
 }
 
 async function boot() {
@@ -861,67 +865,56 @@ async function boot() {
     await init();
     updateSignalReadouts();
     renderUncertaintyEditors();
+    daqController = initDaqModule({
+      processDaqFrame: process_daq_frame,
+      prepCanvas,
+      drawGrid,
+      setStatus,
+    });
     runAndRenderSignal();
 
-    // Sekme geçişleri
     document.querySelectorAll(".tab[data-tab]").forEach((btn) => {
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
     });
 
-    // Modül 5 kontrolleri
     document.querySelectorAll("#view-signal-chain input, #view-signal-chain select").forEach((el) => {
       el.addEventListener("input", () => {
         updateSignalReadouts();
-        if (el.id === "showCfdTrace" && lastSignalOutput) {
-          drawScope(lastSignalOutput);
-        } else {
-          runAndRenderSignal();
-        }
+        if (el.id === "showCfdTrace" && lastSignalOutput) drawScope(lastSignalOutput);
+        else runAndRenderSignal();
       });
     });
 
-    $("btnNextEvent").addEventListener("click", () => {
-      focusIndex += 1;
-      runAndRenderSignal();
-    });
-
+    $("btnNextEvent").addEventListener("click", () => { focusIndex += 1; runAndRenderSignal(); });
     $("btnReseed").addEventListener("click", () => {
       seed = Math.floor(Math.random() * 100000) + 1;
       focusIndex = 0;
       runAndRenderSignal();
     });
 
-    // Modül 6 kontrolleri
     $("uPreset").addEventListener("change", () => {
       uState = structuredClone(UNCERTAINTY_PRESETS[$("uPreset").value]);
       renderUncertaintyEditors();
       runAndRenderUncertainty();
     });
-
     $("btnAddInput").addEventListener("click", () => {
       const idx = uState.inputs.length + 1;
       uState.inputs.push({ name: `x${idx}`, value: 1.0, uncertainty: 0.1, unit: "1" });
       renderUncertaintyEditors();
     });
-
     $("btnAddCorr").addEventListener("click", () => {
       if (uState.inputs.length < 2) return;
-      uState.correlations.push({
-        var_a: uState.inputs[0].name,
-        var_b: uState.inputs[1].name,
-        rho: 0.5,
-      });
+      uState.correlations.push({ var_a: uState.inputs[0].name, var_b: uState.inputs[1].name, rho: 0.5 });
       renderUncertaintyEditors();
       runAndRenderUncertainty();
     });
-
     $("btnEvalUncertainty").addEventListener("click", runAndRenderUncertainty);
     $("uMcSamples").addEventListener("change", runAndRenderUncertainty);
 
     $("btnCopyLatex").addEventListener("click", async () => {
       if (!lastUncertaintyOutput) return;
       await navigator.clipboard.writeText(lastUncertaintyOutput.latex_table);
-      $("statusText").textContent = "LaTeX tablo panoya kopyalandı";
+      setStatus("LaTeX tablo panoya kopyalandı");
     });
 
     $("btnDownloadJson").addEventListener("click", () => {
@@ -950,11 +943,12 @@ async function boot() {
         drawDag(lastUncertaintyOutput);
         drawBudgetBars(lastUncertaintyOutput);
         drawMcChart(lastUncertaintyOutput);
+      } else if (activeTab === "daq" && daqController) {
+        daqController.redraw();
       }
     });
   } catch (err) {
-    $("statusText").textContent = `Hata: ${err}`;
-    $("statusText").style.color = "#f87171";
+    setStatus(`Hata: ${err}`, true);
   }
 }
 

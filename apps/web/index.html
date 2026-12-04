@@ -11,12 +11,12 @@
     <div class="brand">
       <span class="dot"></span>
       <strong>PhysForge</strong>
-      <span class="badge">v0.2 WASM</span>
+      <span class="badge">v0.3 WASM</span>
     </div>
     <nav class="module-tabs" aria-label="Modüller">
       <button class="tab active" data-tab="signal-chain">5. Sinyal Zinciri Labı</button>
       <button class="tab" data-tab="uncertainty">6. Hata Bütçesi</button>
-      <button class="tab locked" title="Sonraki aşama">3. Canlı WebSerial DAQ</button>
+      <button class="tab" data-tab="daq">3. Canlı WebSerial DAQ</button>
       <button class="tab locked" title="Sonraki aşama">1. Optik Okuyucu</button>
       <button class="tab locked" title="Sonraki aşama">4. Ters Problem</button>
       <button class="tab locked" title="Sonraki aşama">2. LaTeX Linter</button>
@@ -324,6 +324,208 @@
         </div>
         <pre id="uLatexPreview" class="latex-box">—</pre>
       </article>
+    </section>
+  </main>
+
+  <!-- ==================== MODÜL 3: CANLI WEBSERIAL DAQ & DSP ==================== -->
+  <main class="layout tab-view" id="view-daq">
+    <aside class="controls">
+      <section class="panel-group">
+        <h3>Veri Kaynağı</h3>
+        <label class="field">
+          <span>Kaynak Modu</span>
+          <select id="daqSourceMode">
+            <option value="virtual">Sanal STM32 / Demo Akışı</option>
+            <option value="webserial">Gerçek USB / WebSerial (UART)</option>
+          </select>
+        </label>
+
+        <label class="slider-field">
+          <div><span>Örnekleme Hızı (f_s)</span><output id="outDaqFs">1000 Hz</output></div>
+          <input type="range" id="daqFs" min="200" max="4000" step="100" value="1000" />
+        </label>
+
+        <div id="daqVirtualPanel" class="sub-group">
+          <label class="field">
+            <span>Sanal Sinyal Profili</span>
+            <select id="daqVirtualPreset">
+              <option value="hum-sine">135 Hz Sinyal + 50 Hz Şebeke Gürültüsü</option>
+              <option value="pulses">Çift Kanal Eşzamanlı Darbe Treni</option>
+              <option value="chirp">Frekans Taraması (20–320 Hz Chirp)</option>
+            </select>
+          </label>
+          <label class="slider-field">
+            <div><span>Ch2 Gecikmesi (Δt)</span><output id="outDaqDelay">8 ms</output></div>
+            <input type="range" id="daqVirtualDelay" min="-30" max="30" step="1" value="8" />
+          </label>
+          <label class="slider-field">
+            <div><span>Beyaz Gürültü (σ)</span><output id="outDaqNoise">0.12 V</output></div>
+            <input type="range" id="daqVirtualNoise" min="0.00" max="0.60" step="0.02" value="0.12" />
+          </label>
+        </div>
+
+        <div id="daqSerialPanel" class="sub-group hidden">
+          <label class="field">
+            <span>Baud Hızı</span>
+            <select id="daqBaud">
+              <option value="115200" selected>115200</option>
+              <option value="230400">230400</option>
+              <option value="460800">460800</option>
+              <option value="921600">921600</option>
+            </select>
+          </label>
+          <button id="btnConnectSerial" class="btn primary">USB / Seri Porta Bağlan</button>
+          <small class="hint">Satır formatı: <code>ch1,ch2</code> · Durum: <strong id="daqSerialBadge">Bağlı değil</strong></small>
+        </div>
+      </section>
+
+      <section class="panel-group">
+        <h3>Canlı DSP Filtre Zinciri</h3>
+        <label class="toggle-row">
+          <input type="checkbox" id="daqNotch" />
+          <span><strong>Notch Filtre</strong> (Şebeke gürültüsü iptali)</span>
+        </label>
+        <div class="mc-row">
+          <label class="field">
+            <span>Notch (Hz)</span>
+            <select id="daqNotchFreq">
+              <option value="50" selected>50 Hz (TR/EU)</option>
+              <option value="60">60 Hz (US)</option>
+            </select>
+          </label>
+          <label class="slider-field">
+            <div><span>Q</span><output id="outDaqNotchQ">12.0</output></div>
+            <input type="range" id="daqNotchQ" min="2" max="30" step="1" value="12" />
+          </label>
+        </div>
+
+        <label class="field">
+          <span>Ana Biquad Filtre</span>
+          <select id="daqFilterKind">
+            <option value="none">Yok (Bypass)</option>
+            <option value="lowpass">Alçak Geçiren (Low-Pass)</option>
+            <option value="highpass">Yüksek Geçiren (High-Pass)</option>
+            <option value="bandpass">Bant Geçiren (Band-Pass)</option>
+          </select>
+        </label>
+        <label class="slider-field">
+          <div><span>Kesim / Merkez Frekansı</span><output id="outDaqCutoff">200 Hz</output></div>
+          <input type="range" id="daqCutoff" min="10" max="480" step="5" value="200" />
+        </label>
+
+        <label class="field">
+          <span>FFT Pencereleme</span>
+          <select id="daqWindow">
+            <option value="hann" selected>Hann</option>
+            <option value="hamming">Hamming</option>
+            <option value="blackman">Blackman</option>
+            <option value="rect">Rectangular</option>
+          </select>
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" id="daqShowRaw" checked />
+          <span>Ham sinyali arkada silik göster</span>
+        </label>
+      </section>
+
+      <section class="panel-group">
+        <h3>Tepe Yakalama & Eşzamanlılık</h3>
+        <label class="slider-field">
+          <div><span>Tepe Eşiği</span><output id="outDaqPeakThresh">1.10 V</output></div>
+          <input type="range" id="daqPeakThresh" min="0.1" max="3.0" step="0.05" value="1.10" />
+        </label>
+        <label class="slider-field">
+          <div><span>Min Tepe Mesafesi</span><output id="outDaqPeakDist">20 ms</output></div>
+          <input type="range" id="daqPeakDist" min="2" max="100" step="2" value="20" />
+        </label>
+        <label class="slider-field">
+          <div><span>Eşzamanlılık Penceresi</span><output id="outDaqCoincWin">±12 ms</output></div>
+          <input type="range" id="daqCoincWin" min="1" max="40" step="1" value="12" />
+        </label>
+      </section>
+
+      <div class="action-row">
+        <button id="btnDaqPause" class="btn">Duraklat</button>
+        <button id="btnDaqRecord" class="btn">CSV Kaydı Başlat</button>
+      </div>
+      <div class="action-row">
+        <button id="btnDaqExportJson" class="btn">DSP Şeması İndir</button>
+        <label class="btn" style="text-align:center;">
+          Şema Yükle
+          <input type="file" id="daqImportFile" accept=".json" class="hidden" />
+        </label>
+      </div>
+    </aside>
+
+    <section class="stage">
+      <div class="metrics-grid">
+        <article class="metric-card">
+          <span class="label">Baskın Frekans (Ch1 FFT)</span>
+          <strong id="daqMPeakFreq">—</strong>
+          <small id="daqMPeakMag">Genlik: —</small>
+        </article>
+        <article class="metric-card">
+          <span class="label">Ch1 AC RMS & Vpp</span>
+          <strong id="daqMRms">—</strong>
+          <small id="daqMVpp">Vpp: —</small>
+        </article>
+        <article class="metric-card">
+          <span class="label">Yakalanan Tepeler (Ch1/Ch2)</span>
+          <strong id="daqMPeaks">—</strong>
+          <small id="daqMCoinc">Eşzamanlılık: —</small>
+        </article>
+        <article class="metric-card">
+          <span class="label">Çapraz Korelasyon Gecikmesi</span>
+          <strong id="daqMLag">—</strong>
+          <small id="daqMCorr">r = —</small>
+        </article>
+      </div>
+
+      <article class="chart-card scope-card">
+        <div class="card-header">
+          <div>
+            <h2>Canlı 2-Kanal Zaman Domaini Akışı (1024-Örnek Ring Buffer)</h2>
+            <span class="subtitle">WebSerial / Sanal STM32 → Rust WASM Biquad Filtre → Tepe Dedektörü</span>
+          </div>
+          <div class="legend">
+            <span class="lg ch1">Ch1 Filtreli</span>
+            <span class="lg ch2">Ch2 Filtreli</span>
+            <span class="lg op">Ch1 Tepeler</span>
+            <span class="lg thresh">Eşik</span>
+          </div>
+        </div>
+        <canvas id="daqScopeCanvas"></canvas>
+      </article>
+
+      <div class="bottom-charts">
+        <article class="chart-card">
+          <div class="card-header">
+            <div>
+              <h2>Canlı FFT Spektrumu (dB)</h2>
+              <span class="subtitle">Radix-2 FFT + koherent pencere kazancı düzeltmesi</span>
+            </div>
+            <div class="legend">
+              <span class="lg ch1">Ch1 (dB)</span>
+              <span class="lg ch2">Ch2 (dB)</span>
+            </div>
+          </div>
+          <canvas id="daqFftCanvas"></canvas>
+        </article>
+
+        <article class="chart-card">
+          <div class="card-header">
+            <div>
+              <h2>Çapraz Korelasyon R₁₂(Δt)</h2>
+              <span class="subtitle">Ch2'nin Ch1'e göre anlık zaman gecikmesi kestirimi</span>
+            </div>
+            <div class="legend">
+              <span class="lg cfd">R₁₂(τ)</span>
+              <span class="lg op">Tepe Gecikme</span>
+            </div>
+          </div>
+          <canvas id="daqXcorrCanvas"></canvas>
+        </article>
+      </div>
     </section>
   </main>
 

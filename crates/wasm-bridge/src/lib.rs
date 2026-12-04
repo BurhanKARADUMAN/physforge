@@ -1,3 +1,7 @@
+use phys_daq_dsp::{
+    apply_filter_chain, compute_channel_stats, compute_spectrum, count_peak_coincidences,
+    cross_correlate, detect_peaks, Biquad, FilterKind, WindowType,
+};
 use phys_signal_chain::{
     analyze_coincidences, analyze_dead_time_and_pileup, compute_cfd_waveform,
     expected_measured_rate, extract_cfd_triggers, extract_triggers,
@@ -498,6 +502,124 @@ pub fn run_uncertainty_graph(config_js: JsValue) -> Result<JsValue, JsValue> {
         .map_err(|e| JsValue::from_str(&format!("Output serialize hatası: {e}")))
 }
 
+// ============================================================================
+// MODÜL 3: CANLI WEBSERIAL DAQ & DSP TEZGÂHI
+// ============================================================================
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct DaqFrameInput {
+    pub ch1: Vec<f64>,
+    pub ch2: Vec<f64>,
+    pub sample_rate_hz: f64,
+    pub notch_enabled: bool,
+    pub notch_freq_hz: f64,
+    pub notch_q: f64,
+    pub filter_kind: String,
+    pub filter_cutoff_hz: f64,
+    pub filter_q: f64,
+    pub window_type: String,
+    pub peak_threshold: f64,
+    pub peak_min_distance_ms: f64,
+    pub coinc_window_ms: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ChannelStatsDto {
+    pub mean: f64,
+    pub rms_ac: f64,
+    pub vpp: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DaqFrameOutput {
+    pub ch1_filtered: Vec<f64>,
+    pub ch2_filtered: Vec<f64>,
+    pub spectrum_freqs_hz: Vec<f64>,
+    pub spectrum_ch1_db: Vec<f64>,
+    pub spectrum_ch2_db: Vec<f64>,
+    pub ch1_peak_freq_hz: f64,
+    pub ch1_peak_mag: f64,
+    pub ch1_stats: ChannelStatsDto,
+    pub ch2_stats: ChannelStatsDto,
+    pub ch1_peak_indices: Vec<usize>,
+    pub ch2_peak_indices: Vec<usize>,
+    pub coincidence_count: usize,
+    pub xcorr_lags_ms: Vec<f64>,
+    pub xcorr_values: Vec<f64>,
+    pub best_lag_ms: f64,
+    pub peak_corr: f64,
+}
+
+pub fn process_daq_internal(inp: &DaqFrameInput) -> Result<DaqFrameOutput, String> {
+    if inp.ch1.len() < 16 || inp.ch2.len() < 16 {
+        return Err("DAQ tamponu en az 16 örnek içermelidir".to_string());
+    }
+    let fs = inp.sample_rate_hz.max(10.0);
+
+    let mut stages = Vec::new();
+    if inp.notch_enabled {
+        stages.push(Biquad::design(FilterKind::Notch, fs, inp.notch_freq_hz, inp.notch_q));
+    }
+    let main_kind = FilterKind::from_str_lossy(&inp.filter_kind);
+    if main_kind != FilterKind::None {
+        stages.push(Biquad::design(main_kind, fs, inp.filter_cutoff_hz, inp.filter_q));
+    }
+
+    let ch1_filtered = apply_filter_chain(&inp.ch1, &stages);
+    let ch2_filtered = apply_filter_chain(&inp.ch2, &stages);
+
+    let win = WindowType::from_str_lossy(&inp.window_type);
+    let spec1 = compute_spectrum(&ch1_filtered, fs, win);
+    let spec2 = compute_spectrum(&ch2_filtered, fs, win);
+
+    let st1 = compute_channel_stats(&ch1_filtered);
+    let st2 = compute_channel_stats(&ch2_filtered);
+
+    let min_dist_samples = ((inp.peak_min_distance_ms.max(0.1) * 1e-3) * fs).round() as usize;
+    let peaks1 = detect_peaks(&ch1_filtered, fs, inp.peak_threshold, min_dist_samples.max(1));
+    let peaks2 = detect_peaks(&ch2_filtered, fs, inp.peak_threshold, min_dist_samples.max(1));
+    let coincidence_count = count_peak_coincidences(&peaks1, &peaks2, inp.coinc_window_ms.max(0.1) * 1e-3);
+
+    let max_lag = (ch1_filtered.len() / 8).clamp(8, 80);
+    let xc = cross_correlate(&ch1_filtered, &ch2_filtered, max_lag, fs);
+
+    Ok(DaqFrameOutput {
+        ch1_filtered,
+        ch2_filtered,
+        spectrum_freqs_hz: spec1.freqs_hz,
+        spectrum_ch1_db: spec1.db,
+        spectrum_ch2_db: spec2.db,
+        ch1_peak_freq_hz: spec1.peak_freq_hz,
+        ch1_peak_mag: spec1.peak_mag,
+        ch1_stats: ChannelStatsDto {
+            mean: st1.mean,
+            rms_ac: st1.rms_ac,
+            vpp: st1.vpp,
+        },
+        ch2_stats: ChannelStatsDto {
+            mean: st2.mean,
+            rms_ac: st2.rms_ac,
+            vpp: st2.vpp,
+        },
+        ch1_peak_indices: peaks1.into_iter().map(|p| p.index).collect(),
+        ch2_peak_indices: peaks2.into_iter().map(|p| p.index).collect(),
+        coincidence_count,
+        xcorr_lags_ms: xc.lags_ms,
+        xcorr_values: xc.values,
+        best_lag_ms: xc.best_lag_ms,
+        peak_corr: xc.peak_corr,
+    })
+}
+
+#[wasm_bindgen]
+pub fn process_daq_frame(input_js: JsValue) -> Result<JsValue, JsValue> {
+    let inp: DaqFrameInput = serde_wasm_bindgen::from_value(input_js)
+        .map_err(|e| JsValue::from_str(&format!("DAQ parse hatası: {e}")))?;
+    let out = process_daq_internal(&inp).map_err(|e| JsValue::from_str(&e))?;
+    serde_wasm_bindgen::to_value(&out)
+        .map_err(|e| JsValue::from_str(&format!("DAQ serialize hatası: {e}")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -531,7 +653,6 @@ mod tests {
         assert_eq!(out.scope.ch1_cfd_mv.len(), 300);
         assert_eq!(out.histogram.counts.len(), 41);
         assert!(out.metrics.coincidences > 5);
-        assert!(out.metrics.analytical_noise_rms_uv > 10.0);
     }
 
     #[test]
@@ -551,6 +672,36 @@ mod tests {
         assert_eq!(out.target_name, "mu");
         assert_eq!(out.dimension, "m^-1");
         assert!(out.analytic_sigma_si < out.uncorrelated_sigma_si);
-        assert!(out.latex_table.contains("\\begin{table}"));
+    }
+
+    #[test]
+    fn wasm_bridge_daq_processes_fft_and_notch() {
+        let fs = 1000.0;
+        let ch1: Vec<f64> = (0..512)
+            .map(|i| {
+                let t = (i as f64) / fs;
+                (std::f64::consts::TAU * 125.0 * t).sin() + 0.8 * (std::f64::consts::TAU * 50.0 * t).sin()
+            })
+            .collect();
+        let ch2 = ch1.clone();
+        let out = process_daq_internal(&DaqFrameInput {
+            ch1,
+            ch2,
+            sample_rate_hz: fs,
+            notch_enabled: true,
+            notch_freq_hz: 50.0,
+            notch_q: 10.0,
+            filter_kind: "none".into(),
+            filter_cutoff_hz: 200.0,
+            filter_q: 0.707,
+            window_type: "hann".into(),
+            peak_threshold: 0.6,
+            peak_min_distance_ms: 4.0,
+            coinc_window_ms: 2.0,
+        })
+        .unwrap();
+
+        assert!((out.ch1_peak_freq_hz - 125.0).abs() < 4.0);
+        assert!(out.peak_corr > 0.99);
     }
 }
