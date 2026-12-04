@@ -52,12 +52,28 @@ export function initOpticalModule({ readOpticalFrame, prepCanvas, drawGrid, setS
   let lastResult = null;
   let lastTrueValue = null;
 
+    function parseCalibrationTicks() {
+    if (!$("optUseTicks")?.checked) return [];
+    const raw = $("optTicksInput")?.value || "";
+    const ticks = [];
+    for (const part of raw.split(",")) {
+      const [aStr, vStr] = part.split(":");
+      const angle_deg = Number(aStr?.trim());
+      const value = Number(vStr?.trim());
+      if (Number.isFinite(angle_deg) && Number.isFinite(value)) {
+        ticks.push({ angle_deg, value });
+      }
+    }
+    return ticks;
+  }
+
   function updateReadouts() {
     const mode = $("optMode").value;
     const src = $("optSource").value;
     $("optSevenSegPanel").classList.toggle("hidden", mode !== "seven-seg");
     $("optAnalogPanel").classList.toggle("hidden", mode !== "analog");
     $("optCameraPanel").classList.toggle("hidden", src !== "camera");
+    if ($("optTicksField")) $("optTicksField").classList.toggle("hidden", !$("optUseTicks")?.checked);
 
     $("outOptRoiX").textContent = `${$("optRoiX").value} px`;
     $("outOptRoiY").textContent = `${$("optRoiY").value} px`;
@@ -408,6 +424,7 @@ export function initOpticalModule({ readOpticalFrame, prepCanvas, drawGrid, setS
       val_max: Number($("optValMax").value),
       dark_needle: true,
       recent_readings: recentVals,
+      calibration_ticks: parseCalibrationTicks(),
     });
     const elapsed = performance.now() - t0;
     lastResult = res;

@@ -150,7 +150,7 @@ pub fn run_signal_chain_internal(cfg: &SignalChainConfig) -> Result<SignalChainO
     };
 
     let sample_rate_hz = 1.0e9;
-    let duration_s = cfg.duration_us.clamp(20.0, 500.0) * 1.0e-6;
+    let duration_s = cfg.duration_us.clamp(20.0, 2000.0) * 1.0e-6;
     let dead_time_s = cfg.dead_time_ns.clamp(5.0, 500.0) * 1.0e-9;
     let threshold_v = cfg.threshold_mv.clamp(1.0, 2000.0) * 1.0e-3;
     let window_s = cfg.coincidence_window_ns.clamp(2.0, 100.0) * 1.0e-9;
@@ -209,7 +209,9 @@ pub fn run_signal_chain_internal(cfg: &SignalChainConfig) -> Result<SignalChainO
         analyze_dead_time_and_pileup(&ev1, &trig1, duration_s, dead_time_s, pileup_window_s);
 
     let n_bins = 41usize;
-    let timing = compute_timing_resolution(&report.delta_t_s, window_s, n_bins);
+    let fwhm_bins =
+        (((report.delta_t_s.len() as f64).sqrt() * 4.0).round() as usize).clamp(41, 201);
+    let timing = compute_timing_resolution(&report.delta_t_s, window_s, fwhm_bins);
     let (mean_dt_ns, std_dt_ns, fwhm_dt_ns, gaussian_equiv_fwhm_dt_ns) = match timing {
         Some(tr) => (
             Some(tr.mean_s * 1.0e9),

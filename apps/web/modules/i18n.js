@@ -232,6 +232,11 @@ const TR_TO_EN = {
     "Real-time dimensional analysis + 16-point randomized numerical equivalence check",
   "Satır Bazlı Tanı Raporu": "Line-by-Line Diagnostic Report",
   "SI boyut vektörleri ve adım adım cebirsel geçiş teşhisi": "SI dimension vectors and step-by-step algebraic verification",
+  "MC Hedef Olay Sayısı": "MC Target Events",
+  "SiPM Mikrohücre (N_cells)": "SiPM Microcells (N_cells)",
+  "Dağılım": "Dist.",
+  "Doğrusal olmayan kalibrasyon noktaları": "Nonlinear tick calibration points",
+  "Açı:Değer (örn. 135:1, 270:10, 405:100)": "Angle:Value (e.g. 135:1, 270:10, 405:100)",
 };
 
 const originalTextMap = new WeakMap();

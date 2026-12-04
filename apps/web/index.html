@@ -4,14 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PhysForge — Açık Kaynak Fizik Çalışma Tezgâhı</title>
-  <link rel="stylesheet" href="styles.css?v=1.0.1" />
+  <link rel="stylesheet" href="styles.css?v=1.2" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
       <span class="dot"></span>
       <strong>PhysForge</strong>
-      <span class="badge">v1.0 WASM</span>
+      <span class="badge">v1.2 WASM</span>
     </div>
     <nav class="module-tabs" aria-label="Modüller">
       <button class="tab active" data-tab="signal-chain">5. Sinyal Zinciri Labı</button>
@@ -52,6 +52,10 @@
           <div><span>Genlik Dağılımı (σ/μ)</span><output id="outSpread">0.35</output></div>
           <input type="range" id="gainSpread" min="0.00" max="0.60" step="0.05" value="0.35" />
         </label>
+        <label class="field">
+          <div class="field-inline"><span>MC Hedef Olay Sayısı</span><small id="outSimDur" class="hint">200 µs</small></div>
+          <input type="number" id="scMcEvents" min="10" max="2000" step="10" value="60" />
+        </label>
         <div id="sipmControls" class="sub-group hidden">
           <label class="slider-field">
             <div><span>SiPM Crosstalk (p_xt)</span><output id="outCrosstalk">10%</output></div>
@@ -60,6 +64,10 @@
           <label class="slider-field">
             <div><span>SiPM Afterpulse (p_ap)</span><output id="outAfterpulse">4%</output></div>
             <input type="range" id="sipmAfterpulse" min="0" max="0.30" step="0.01" value="0.04" />
+          </label>
+          <label class="slider-field">
+            <div><span>SiPM Mikrohücre (N_cells)</span><output id="outSipmCells">3600</output></div>
+            <input type="range" id="sipmCells" min="100" max="10000" step="100" value="3600" />
           </label>
         </div>
       </section>
@@ -206,7 +214,7 @@
           <button id="btnAddInput" class="btn-mini">+ Ekle</button>
         </div>
         <div class="input-header-row">
-          <span>Ad</span><span>Değer</span><span>± σ</span><span>Birim</span><span></span>
+          <span>Ad</span><span>Değer</span><span>± σ</span><span>Birim</span><span>Dağılım</span><span></span>
         </div>
         <div id="uInputsList" class="dynamic-list"></div>
       </section>
@@ -226,15 +234,12 @@
         <div class="mc-row">
           <label class="field">
             <span>Monte Carlo Örnek</span>
-            <select id="uMcSamples">
-              <option value="5000">5,000</option>
-              <option value="20000" selected>20,000</option>
-              <option value="50000">50,000</option>
-            </select>
+            <input type="number" id="uMcSamples" min="100" max="500000" step="1000" value="20000" />
           </label>
           <button id="btnEvalUncertainty" class="btn primary">Hesapla</button>
         </div>
         <div id="uErrorBox" class="error-box hidden"></div>
+        <div id="uWarnBox" class="warn-box hidden"></div>
       </section>
 
       <div class="action-row">
@@ -605,6 +610,14 @@
             <input type="number" id="optValMax" value="100" step="any" />
           </label>
         </div>
+              <label class="toggle-row">
+          <input type="checkbox" id="optUseTicks" />
+          <span>Doğrusal olmayan kalibrasyon noktaları</span>
+        </label>
+        <label class="field hidden" id="optTicksField">
+          <span>Açı:Değer (örn. 135:1, 270:10, 405:100)</span>
+          <input type="text" id="optTicksInput" value="135:1, 270:10, 405:100" />
+        </label>
       </section>
 
       <div class="action-row">
@@ -888,6 +901,6 @@
   </main>
 
   <footer class="app-footer" id="authorFooter"><span id="authorSignature">PhysForge</span><span id="authorFingerprint" class="fp-tag"></span></footer>
-  <script type="module" src="app.js?v=1.0.1"></script>
+  <script type="module" src="app.js?v=1.2.1"></script>
 </body>
 </html>

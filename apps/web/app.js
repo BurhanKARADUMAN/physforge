@@ -78,6 +78,14 @@ function fmtSci(v) {
 // MODÜL 5: DEDEKTÖR & SİNYAL ZİNCİRİ LABI
 // ============================================================================
 
+function computeSignalDurationUs() {
+  const pairKhz = Number($("truePairRate").value);
+  const bgKhz = Number($("bgRate").value);
+  const targetEvents = Math.max(10, Math.min(2000, Number($("scMcEvents")?.value) || 60));
+  const totalKhz = Math.max(1, pairKhz + bgKhz);
+  return Math.max(20.0, Math.min(2000.0, (targetEvents / totalKhz) * 1000.0));
+}
+
 function readSignalConfig() {
   return {
     detector_preset: $("detectorPreset").value,
@@ -96,7 +104,8 @@ function readSignalConfig() {
     coincidence_window_ns: Number($("coincWindow").value),
     sipm_crosstalk: Number($("sipmCrosstalk").value),
     sipm_afterpulse: Number($("sipmAfterpulse").value),
-    duration_us: 200.0,
+    sipm_num_microcells: Number($("sipmCells")?.value || 3600),
+    duration_us: computeSignalDurationUs(),
     focus_index: focusIndex,
     seed: BigInt(seed),
   };
@@ -109,6 +118,8 @@ function updateSignalReadouts() {
   $("outSpread").textContent = Number($("gainSpread").value).toFixed(2);
   $("outCrosstalk").textContent = `${Math.round(Number($("sipmCrosstalk").value) * 100)}%`;
   $("outAfterpulse").textContent = `${Math.round(Number($("sipmAfterpulse").value) * 100)}%`;
+  if ($("outSipmCells")) $("outSipmCells").textContent = $("sipmCells").value;
+  if ($("outSimDur")) $("outSimDur").textContent = `${computeSignalDurationUs().toFixed(0)} µs`;
   $("outRf").textContent = `${$("feedbackR").value} Ω`;
   $("outBw").textContent = `${$("bandwidth").value} MHz`;
   $("outBits").textContent = `${$("adcBits").value} bit`;
@@ -315,23 +326,32 @@ function drawDeadTimeCurve(output) {
 }
 
 function renderSignalMetrics(m) {
-  $("mNoise").textContent = `${m.analytical_noise_rms_uv.toFixed(1)} µV`;
-  $("mLsb").textContent = `ADC LSB: ${m.adc_lsb_mv.toFixed(3)} mV`;
+  const discNoise = m.discrete_noise_rms_uv ?? m.analytical_noise_rms_uv;
+  $("mNoise").textContent = `${discNoise.toFixed(1)} µV`;
+  $("mLsb").textContent = `Cont: ${m.analytical_noise_rms_uv.toFixed(1)} µV · LSB: ${m.adc_lsb_mv.toFixed(3)} mV`;
+
+  const durUs = computeSignalDurationUs();
   $("mCoinc").textContent = `${m.coincidences} / ${m.expected_accidentals.toFixed(1)}`;
-  $("mTriggers").textContent = `Ch1: ${m.ch1_triggers} · Ch2: ${m.ch2_triggers} (200 µs)`;
+  $("mTriggers").textContent = `Ch1: ${m.ch1_triggers} · Ch2: ${m.ch2_triggers} (${durUs.toFixed(0)} µs)`;
 
   if (m.std_dt_ns !== null && m.fwhm_dt_ns !== null) {
+    const gFwhmPs = ((m.gaussian_equiv_fwhm_dt_ns ?? (2.35482 * m.std_dt_ns)) * 1000).toFixed(0);
     $("mTiming").textContent = `σ=${(m.std_dt_ns * 1000).toFixed(0)} ps`;
-    $("mMeanDt").textContent = `μ=${m.mean_dt_ns.toFixed(2)} ns · FWHM=${(m.fwhm_dt_ns * 1000).toFixed(0)} ps`;
+    $("mMeanDt").textContent = `μ=${m.mean_dt_ns.toFixed(2)} ns · FWHM=${(m.fwhm_dt_ns * 1000).toFixed(0)} (G:${gFwhmPs}) ps`;
   } else {
     $("mTiming").textContent = "Yetersiz olay";
-    $("mMeanDt").textContent = "Eşiği düşürün veya hızı artırın";
+    $("mMeanDt").textContent = "Eşiği düşürün veya olay sayısını artırın";
   }
 
   $("mEff").textContent = `${m.efficiency_pct.toFixed(1)}% · ${m.pileup_fraction_pct.toFixed(1)}% PU`;
-  $("mCorrected").textContent = m.corrected_rate_khz
-    ? `Düzeltilmiş Hız: ${m.corrected_rate_khz.toFixed(0)} kHz`
-    : "Doyum bölgesinde (m·τ ≥ 1)";
+  const matchInfo =
+    m.matched_signal_events !== undefined
+      ? `M:${m.matched_signal_events} L:${m.missed_signal_events} F:${m.false_noise_triggers}`
+      : "";
+  const rateInfo = m.corrected_rate_khz
+    ? `${m.corrected_rate_khz.toFixed(0)} kHz`
+    : "m·τ ≥ 1";
+  $("mCorrected").textContent = matchInfo ? `${matchInfo} · ${rateInfo}` : `Düzeltilmiş: ${rateInfo}`;
 }
 
 function runAndRenderSignal() {
@@ -349,6 +369,13 @@ function runAndRenderSignal() {
 // ============================================================================
 // MODÜL 6: HATA BÜTÇESİ & DENEY SOY AĞACI MOTORU
 // ============================================================================
+
+const DIST_OPTIONS = [
+  { value: "normal", label: "Normal" },
+  { value: "uniform", label: "Uniform" },
+  { value: "lognormal", label: "LogNorm" },
+  { value: "poisson", label: "Poisson" },
+];
 
 const UNIT_OPTIONS = [
   "1", "counts", "m", "cm", "mm", "um", "nm",
@@ -456,7 +483,20 @@ function renderUncertaintyEditors() {
       runAndRenderUncertainty();
     });
 
-    row.append(nameEl, valEl, uncEl, unitEl, delBtn);
+        const distEl = document.createElement("select");
+    for (const d of DIST_OPTIONS) {
+      const opt = document.createElement("option");
+      opt.value = d.value;
+      opt.textContent = d.label;
+      if (d.value === (inp.distribution || "normal")) opt.selected = true;
+      distEl.appendChild(opt);
+    }
+    distEl.addEventListener("change", () => {
+      uState.inputs[idx].distribution = distEl.value;
+      runAndRenderUncertainty();
+    });
+
+    row.append(nameEl, valEl, uncEl, unitEl, distEl, delBtn);
     inpContainer.appendChild(row);
   });
 
@@ -818,6 +858,18 @@ function renderUncertaintyMetrics(out) {
     $("uCorrEffect").textContent = "Kesin (σ = 0)";
   }
 
+    if (out.monte_carlo.uses_gaussian_copula) {
+    $("uCorrEffect").textContent += " · Copula";
+  }
+  const warnBox = $("uWarnBox");
+  if (warnBox) {
+    if (out.monte_carlo.convergence_warning) {
+      warnBox.textContent = out.monte_carlo.convergence_warning;
+      warnBox.classList.remove("hidden");
+    } else {
+      warnBox.classList.add("hidden");
+    }
+  }
   const nl = out.nonlinearity_ratio_pct;
   $("uNonlin").textContent =
     nl > 10.0
@@ -834,10 +886,10 @@ function runAndRenderUncertainty() {
   try {
     const t0 = performance.now();
     const cfg = {
-      inputs: uState.inputs,
+      inputs: uState.inputs.map((i) => ({ ...i, distribution: i.distribution || "normal" })),
       correlations: uState.correlations,
       script: uState.script,
-      mc_samples: Number($("uMcSamples").value),
+      mc_samples: Math.max(100, Math.min(500000, Math.round(Number($("uMcSamples").value) || 20000))),
       seed: BigInt(seed),
     };
     lastUncertaintyOutput = run_uncertainty_graph(cfg);
@@ -961,7 +1013,7 @@ async function boot() {
     });
     $("btnAddInput").addEventListener("click", () => {
       const idx = uState.inputs.length + 1;
-      uState.inputs.push({ name: `x${idx}`, value: 1.0, uncertainty: 0.1, unit: "1" });
+      uState.inputs.push({ name: `x${idx}`, value: 1.0, uncertainty: 0.1, unit: "1", distribution: "normal" });
       renderUncertaintyEditors();
     });
     $("btnAddCorr").addEventListener("click", () => {
@@ -972,6 +1024,7 @@ async function boot() {
     });
     $("btnEvalUncertainty").addEventListener("click", runAndRenderUncertainty);
     $("uMcSamples").addEventListener("change", runAndRenderUncertainty);
+    $("uMcSamples").addEventListener("keydown", (e) => { if (e.key === "Enter") runAndRenderUncertainty(); }); // uMcSamplesKeyBound
 
     $("btnCopyLatex").addEventListener("click", async () => {
       if (!lastUncertaintyOutput) return;

@@ -923,7 +923,7 @@ impl UncertaintyGraph {
                 .iter()
                 .any(|inp| inp.distribution != DistributionKind::Normal);
 
-        let n_mc = mc_samples.clamp(500, 100_000);
+        let n_mc = mc_samples.clamp(100, 500_000);
         let mut rng = Rng::new(seed);
         let mut z = vec![0.0_f64; m];
         let mut sample_inputs = vec![0.0_f64; m];

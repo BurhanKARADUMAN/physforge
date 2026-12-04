@@ -174,7 +174,7 @@ export function initReconstructionModule({ runReconstruction, prepCanvas, drawGr
     const span = Number($("recSpan").value);
     $("recMScan").textContent = span < 175 ? `Eksik Açı (${span}°)` : "Tam Tarama (180°)";
     $("recMNoise").textContent =
-      cfg.photon_count === 0 ? "Gürültüsüz (İdeal)" : `Poisson I₀=${Math.round(cfg.photon_count)}`;
+      cfg.photon_count === 0 ? "Gürültüsüz (İdeal)" : `Poisson I₀=${Math.round(cfg.photon_count)}` + (lastOutput.zero_photon_bins > 0 ? ` · ${lastOutput.zero_photon_bins} sıfır-foton (Jeffreys)` : "");
     $("recMTime").textContent = `${elapsed.toFixed(1)} ms`;
     $("recMAlgo").textContent = $("recAlgo").selectedOptions[0].textContent;
 
