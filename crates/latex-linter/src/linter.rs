@@ -30,7 +30,7 @@ pub struct LintReport {
     pub error_count: usize,
 }
 
-/// AST üzerinde boyut analizi yürütür; ilk boyut hatasında açıklayıcı mesaj döner.
+/// Performs SI dimensional inference on the parsed AST using checked dimension arithmetic.
 pub fn infer_dimension(expr: &Expr, symbols: &SymbolTable) -> Result<Dimension, String> {
     match expr {
         Expr::Number(_) => Ok(Dimension::DIMENSIONLESS),
@@ -54,8 +54,12 @@ pub fn infer_dimension(expr: &Expr, symbols: &SymbolTable) -> Result<Dimension, 
             }
             Ok(da)
         }
-        Expr::Mul(a, b) => Ok(infer_dimension(a, symbols)? * infer_dimension(b, symbols)?),
-        Expr::Div(a, b) => Ok(infer_dimension(a, symbols)? / infer_dimension(b, symbols)?),
+        Expr::Mul(a, b) => infer_dimension(a, symbols)?
+            .try_mul_dim(infer_dimension(b, symbols)?)
+            .map_err(|e| format!("Çarpma boyut taşması: {}", e)),
+        Expr::Div(a, b) => infer_dimension(a, symbols)?
+            .try_div_dim(infer_dimension(b, symbols)?)
+            .map_err(|e| format!("Bölme boyut taşması: {}", e)),
         Expr::Sqrt(a) => {
             let da = infer_dimension(a, symbols)?;
             da.sqrt().map_err(|e| format!("Karekök boyut hatası: {}", e))
@@ -81,14 +85,18 @@ pub fn infer_dimension(expr: &Expr, symbols: &SymbolTable) -> Result<Dimension, 
 
             if let Some(p) = const_p {
                 if (p - p.round()).abs() < 1e-12 && p.abs() <= 10.0 {
-                    return Ok(db.powi(p.round() as i8));
+                    return db
+                        .try_powi(p.round() as i8)
+                        .map_err(|e| format!("Üs boyut taşması: {}", e));
                 }
                 if (p - 0.5).abs() < 1e-12 {
                     return db.sqrt().map_err(|e| format!("Üs 1/2 boyut hatası: {}", e));
                 }
                 if (p + 0.5).abs() < 1e-12 {
                     let h = db.sqrt().map_err(|e| format!("Üs -1/2 boyut hatası: {}", e))?;
-                    return Ok(Dimension::DIMENSIONLESS / h);
+                    return Dimension::DIMENSIONLESS
+                        .try_div_dim(h)
+                        .map_err(|e| format!("Üs -1/2 boyut taşması: {}", e));
                 }
             }
             if db.is_dimensionless() {
@@ -112,6 +120,7 @@ pub fn infer_dimension(expr: &Expr, symbols: &SymbolTable) -> Result<Dimension, 
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum EquivalenceVerdict {
+    /// Expressions agreed numerically across all valid randomized test points (not a symbolic proof).
     Equivalent,
     SignFlip,
     ConstantFactor(f64),
@@ -120,35 +129,60 @@ pub enum EquivalenceVerdict {
     Undetermined,
 }
 
-/// İki ifadenin cebirsel olarak eşdeğer olup olmadığını 16 rastgele sayısal noktada sınar.
-pub fn check_numerical_equivalence(prev: &Expr, curr: &Expr) -> EquivalenceVerdict {
+#[derive(Debug, Clone)]
+pub struct NumericalCheckReport {
+    pub verdict: EquivalenceVerdict,
+    pub valid_trials: usize,
+    pub skipped_trials: usize,
+    pub seed: u64,
+}
+
+/// Evaluates two expressions over multi-regime randomized points (positive, negative,
+/// mixed-sign, small-scale, and large-scale) using a deterministic seed.
+///
+/// Important: Passing this check indicates numerical consistency over the tested domain;
+/// it is NOT a formal symbolic proof of universal algebraic equivalence.
+pub fn check_numerical_equivalence_detailed(
+    prev: &Expr,
+    curr: &Expr,
+    seed: u64,
+) -> NumericalCheckReport {
     let mut syms = BTreeSet::new();
     prev.collect_symbols(&mut syms);
     curr.collect_symbols(&mut syms);
     syms.remove("pi");
     syms.remove("\\pi");
 
-    let mut state: u64 = 0x517C_C1B7_2722_0A95;
-    let mut next_val = || -> f64 {
+    let mut state: u64 = seed ^ 0x517C_C1B7_2722_0A95;
+    let mut next_u = || -> f64 {
         state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = state;
         z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
         z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        let u = ((z ^ (z >> 31)) >> 11) as f64 / ((1u64 << 53) as f64);
-        0.65 + 2.85 * u // (0.65 .. 3.50) pozitif güvenli tanım aralığı
+        ((z ^ (z >> 31)) >> 11) as f64 / ((1u64 << 53) as f64)
     };
 
     let mut valid_trials = 0usize;
+    let mut skipped_trials = 0usize;
     let mut all_equal = true;
     let mut ratios = Vec::new();
     let mut diffs = Vec::new();
 
-    for _ in 0..24 {
+    // 48 candidate trials spanning 4 regimes: positive nominal, mixed-sign, small-scale, large-scale
+    for trial in 0..48 {
         let mut env = HashMap::new();
         for s in &syms {
-            env.insert(s.clone(), next_val());
+            let u = next_u();
+            let val = match trial % 4 {
+                0 => 0.65 + 2.85 * u,                       // positive nominal [0.65, 3.5]
+                1 => (u * 2.0 - 1.0) * 4.0,                 // mixed-sign [-4, 4]
+                2 => 0.05 + 0.45 * u,                       // small positive [0.05, 0.5]
+                _ => 5.0 + 45.0 * u,                        // large scale [5, 50]
+            };
+            env.insert(s.clone(), val);
         }
         let (Some(a), Some(b)) = (prev.eval_numeric(&env), curr.eval_numeric(&env)) else {
+            skipped_trials += 1;
             continue;
         };
         valid_trials += 1;
@@ -160,19 +194,16 @@ pub fn check_numerical_equivalence(prev: &Expr, curr: &Expr) -> EquivalenceVerdi
             ratios.push(b / a);
         }
         diffs.push(b - a);
-        if valid_trials >= 16 {
+        if valid_trials >= 24 {
             break;
         }
     }
 
-    if valid_trials < 4 {
-        return EquivalenceVerdict::Undetermined;
-    }
-    if all_equal {
-        return EquivalenceVerdict::Equivalent;
-    }
-
-    if ratios.len() >= 4 {
+    let verdict = if valid_trials < 8 {
+        EquivalenceVerdict::Undetermined
+    } else if all_equal {
+        EquivalenceVerdict::Equivalent
+    } else if ratios.len() >= 6 {
         let r_mean = ratios.iter().sum::<f64>() / (ratios.len() as f64);
         let r_max_dev = ratios
             .iter()
@@ -180,13 +211,27 @@ pub fn check_numerical_equivalence(prev: &Expr, curr: &Expr) -> EquivalenceVerdi
             .fold(0.0_f64, f64::max);
         if r_max_dev < 1e-5 * 1.0_f64.max(r_mean.abs()) {
             if (r_mean + 1.0).abs() < 1e-5 {
-                return EquivalenceVerdict::SignFlip;
+                EquivalenceVerdict::SignFlip
+            } else {
+                EquivalenceVerdict::ConstantFactor(r_mean)
             }
-            return EquivalenceVerdict::ConstantFactor(r_mean);
+        } else {
+            check_offset_or_not_equiv(&diffs)
         }
-    }
+    } else {
+        check_offset_or_not_equiv(&diffs)
+    };
 
-    if diffs.len() >= 4 {
+    NumericalCheckReport {
+        verdict,
+        valid_trials,
+        skipped_trials,
+        seed,
+    }
+}
+
+fn check_offset_or_not_equiv(diffs: &[f64]) -> EquivalenceVerdict {
+    if diffs.len() >= 6 {
         let d_mean = diffs.iter().sum::<f64>() / (diffs.len() as f64);
         let d_max_dev = diffs
             .iter()
@@ -196,11 +241,15 @@ pub fn check_numerical_equivalence(prev: &Expr, curr: &Expr) -> EquivalenceVerdi
             return EquivalenceVerdict::ConstantOffset(d_mean);
         }
     }
-
     EquivalenceVerdict::NotEquivalent
 }
 
-/// Çok satırlı LaTeX fizik türetmesini satır satır boyutsal ve cebirsel olarak denetler.
+pub fn check_numerical_equivalence(prev: &Expr, curr: &Expr) -> EquivalenceVerdict {
+    check_numerical_equivalence_detailed(prev, curr, 0x2026_0001).verdict
+}
+
+/// Checks multi-line LaTeX physics derivations for SI dimensional consistency
+/// and randomized numerical consistency across steps.
 pub fn lint_document(source: &str, extra_dims: &[(String, String)]) -> LintReport {
     let mut symbols = SymbolTable::new();
     for (sym, spec) in extra_dims {
@@ -218,14 +267,12 @@ pub fn lint_document(source: &str, extra_dims: &[(String, String)]) -> LintRepor
         let line_no = idx + 1;
         let trimmed = raw.trim();
         if trimmed.is_empty() {
-            // Boş satır yeni türetme bloğunu başlatır
             prev_lhs_key = None;
             prev_lhs_dim = None;
             prev_rhs_expr = None;
             continue;
         }
 
-        // Yönerge kontrolü: % @dim sembol: birim
         if let Some(rest) = trimmed.strip_prefix('%') {
             let r = rest.trim();
             if let Some(dim_decl) = r.strip_prefix("@dim") {
@@ -251,7 +298,6 @@ pub fn lint_document(source: &str, extra_dims: &[(String, String)]) -> LintRepor
             continue;
         }
 
-        // Ortam etiketlerini ve $ sarmalayıcılarını temizle
         if trimmed.starts_with("\\begin{") || trimmed.starts_with("\\end{") {
             prev_lhs_key = None;
             prev_lhs_dim = None;
@@ -272,7 +318,6 @@ pub fn lint_document(source: &str, extra_dims: &[(String, String)]) -> LintRepor
             continue;
         }
 
-        // Eşitlik bölümü: "LHS = RHS", "&= RHS" veya "= RHS"
         if let Some((lhs_raw, rhs_raw)) = cleaned.split_once('=') {
             let lhs_str = lhs_raw.replace('&', "").trim().to_string();
             let rhs_str = rhs_raw.replace('&', "").trim().to_string();
@@ -297,7 +342,6 @@ pub fn lint_document(source: &str, extra_dims: &[(String, String)]) -> LintRepor
             let rhs_dim_res = infer_dimension(&rhs_expr, &symbols);
 
             if is_continuation {
-                // Önceki satırın devamı (= RHS)
                 let Some(prev_dim) = prev_lhs_dim else {
                     diagnostics.push(LineDiagnostic {
                         line_number: line_no,
@@ -343,13 +387,19 @@ pub fn lint_document(source: &str, extra_dims: &[(String, String)]) -> LintRepor
                     continue;
                 }
 
-                // Boyutlar tutarlı -> Şimdi rastgele sayısal cebir denkliği testi!
                 let (status, alg_label, msg) = if let Some(ref prev_e) = prev_rhs_expr {
-                    match check_numerical_equivalence(prev_e, &rhs_expr) {
+                    let chk = check_numerical_equivalence_detailed(prev_e, &rhs_expr, 0x2026_0001);
+                    match chk.verdict {
                         EquivalenceVerdict::Equivalent => (
                             LineStatus::Ok,
-                            Some("Cebirsel denk (16/16)".into()),
-                            format!("Boyut [{}] ve cebirsel geçiş doğrulandı", rhs_dim),
+                            Some(format!(
+                                "Sayısal tutarlı ({} nokta; sembolik ispat değil)",
+                                chk.valid_trials
+                            )),
+                            format!(
+                                "Boyut [{}] tutarlı; test edilen alanda rastgele sayısal tutarlılık geçti ({} geçerli, {} atlanan nokta)",
+                                rhs_dim, chk.valid_trials, chk.skipped_trials
+                            ),
                         ),
                         EquivalenceVerdict::SignFlip => (
                             LineStatus::Error,
@@ -360,24 +410,30 @@ pub fn lint_document(source: &str, extra_dims: &[(String, String)]) -> LintRepor
                             LineStatus::Error,
                             Some(format!("Katsayı hatası ({:.3}×)", r)),
                             format!(
-                                "Boyutlar tutarlı fakat cebirsel oran sabit {:.4}× — düşürülen veya fazla katsayı!",
+                                "Boyutlar tutarlı fakat sayısal oran sabit {:.4}× — düşürülen veya fazla katsayı!",
                                 r
                             ),
                         ),
                         EquivalenceVerdict::ConstantOffset(d) => (
                             LineStatus::Error,
                             Some(format!("Sabit sapma ({:+.3})", d)),
-                            format!("Boyutlar tutarlı fakat önceki satırdan {:+.4} sabit fark var!", d),
+                            format!(
+                                "Boyutlar tutarlı fakat önceki satırdan {:+.4} sabit fark var!",
+                                d
+                            ),
                         ),
                         EquivalenceVerdict::NotEquivalent => (
                             LineStatus::Error,
-                            Some("Cebir hatası".into()),
+                            Some("Sayısal tutarsızlık".into()),
                             "Boyutlar tutarlı fakat rastgele sayısal testte önceki satıra EŞİT DEĞİL!".into(),
                         ),
                         EquivalenceVerdict::Undetermined => (
                             LineStatus::Warning,
-                            Some("Test edilemedi".into()),
-                            "Boyutlar tutarlı; sayısal denklik tanım kümesi nedeniyle doğrulanamadı".into(),
+                            Some(format!("Yetersiz geçerli nokta ({})", chk.valid_trials)),
+                            format!(
+                                "Boyutlar tutarlı; tanım kümesi kısıtları nedeniyle yalnızca {} geçerli test noktası bulundu ({} atlandı)",
+                                chk.valid_trials, chk.skipped_trials
+                            ),
                         ),
                     }
                 } else {
@@ -395,7 +451,6 @@ pub fn lint_document(source: &str, extra_dims: &[(String, String)]) -> LintRepor
                 });
                 prev_rhs_expr = Some(rhs_expr);
             } else {
-                // Tam denklem: LHS = RHS
                 let lhs_expr = match parse_latex_expr(&lhs_str) {
                     Ok(e) => e,
                     Err(e) => {
@@ -419,7 +474,9 @@ pub fn lint_document(source: &str, extra_dims: &[(String, String)]) -> LintRepor
                             line_number: line_no,
                             raw_line: cleaned.to_string(),
                             status: LineStatus::Error,
-                            lhs_dim: infer_dimension(&lhs_expr, &symbols).ok().map(|d| d.to_string()),
+                            lhs_dim: infer_dimension(&lhs_expr, &symbols)
+                                .ok()
+                                .map(|d| d.to_string()),
                             rhs_dim: None,
                             algebra_check: None,
                             message: e,
@@ -428,7 +485,6 @@ pub fn lint_document(source: &str, extra_dims: &[(String, String)]) -> LintRepor
                     }
                 };
 
-                // Eğer LHS yeni tek bir sembolse boyutunu RHS'den çıkarıp kaydet
                 let lhs_dim = match infer_dimension(&lhs_expr, &symbols) {
                     Ok(d) => d,
                     Err(e) => {
@@ -469,15 +525,22 @@ pub fn lint_document(source: &str, extra_dims: &[(String, String)]) -> LintRepor
                     continue;
                 }
 
-                // Aynı LHS tekrar yazıldıysa önceki satırla cebirsel denklik kontrolü yap
                 let same_lhs = prev_lhs_key.as_deref() == Some(lhs_str.as_str());
                 let (status, alg_label, msg) = if same_lhs {
                     if let Some(ref prev_e) = prev_rhs_expr {
-                        match check_numerical_equivalence(prev_e, &rhs_expr) {
+                        let chk =
+                            check_numerical_equivalence_detailed(prev_e, &rhs_expr, 0x2026_0001);
+                        match chk.verdict {
                             EquivalenceVerdict::Equivalent => (
                                 LineStatus::Ok,
-                                Some("Cebirsel denk (16/16)".into()),
-                                format!("Boyut [{}] ve cebirsel geçiş doğrulandı", lhs_dim),
+                                Some(format!(
+                                    "Sayısal tutarlı ({} nokta; sembolik ispat değil)",
+                                    chk.valid_trials
+                                )),
+                                format!(
+                                    "Boyut [{}] tutarlı; test edilen alanda rastgele sayısal tutarlılık geçti",
+                                    lhs_dim
+                                ),
                             ),
                             EquivalenceVerdict::SignFlip => (
                                 LineStatus::Error,
@@ -489,15 +552,16 @@ pub fn lint_document(source: &str, extra_dims: &[(String, String)]) -> LintRepor
                                 Some(format!("Katsayı hatası ({:.3}×)", r)),
                                 format!("Boyutlar tutarlı fakat katsayı {:.4}× saptı!", r),
                             ),
-                            EquivalenceVerdict::NotEquivalent | EquivalenceVerdict::ConstantOffset(_) => (
+                            EquivalenceVerdict::NotEquivalent
+                            | EquivalenceVerdict::ConstantOffset(_) => (
                                 LineStatus::Error,
-                                Some("Cebir hatası".into()),
-                                "Boyutlar tutarlı fakat önceki satırla cebirsel olarak EŞİT DEĞİL!".into(),
+                                Some("Sayısal tutarsızlık".into()),
+                                "Boyutlar tutarlı fakat önceki satırla sayısal olarak EŞİT DEĞİL!".into(),
                             ),
                             EquivalenceVerdict::Undetermined => (
-                                LineStatus::Ok,
-                                None,
-                                format!("Boyut [{}] tutarlı", lhs_dim),
+                                LineStatus::Warning,
+                                Some(format!("Yetersiz geçerli nokta ({})", chk.valid_trials)),
+                                format!("Boyut [{}] tutarlı; sayısal kontrol yetersiz nokta nedeniyle sonuçsuz", lhs_dim),
                             ),
                         }
                     } else {
@@ -522,7 +586,6 @@ pub fn lint_document(source: &str, extra_dims: &[(String, String)]) -> LintRepor
                 prev_rhs_expr = Some(rhs_expr);
             }
         } else {
-            // Tekil ifade (eşitlik yok) — sadece iç boyut tutarlılığını denetle
             match parse_latex_expr(cleaned).and_then(|e| infer_dimension(&e, &symbols)) {
                 Ok(d) => diagnostics.push(LineDiagnostic {
                     line_number: line_no,
@@ -546,9 +609,18 @@ pub fn lint_document(source: &str, extra_dims: &[(String, String)]) -> LintRepor
         }
     }
 
-    let ok_count = diagnostics.iter().filter(|d| d.status == LineStatus::Ok).count();
-    let warning_count = diagnostics.iter().filter(|d| d.status == LineStatus::Warning).count();
-    let error_count = diagnostics.iter().filter(|d| d.status == LineStatus::Error).count();
+    let ok_count = diagnostics
+        .iter()
+        .filter(|d| d.status == LineStatus::Ok)
+        .count();
+    let warning_count = diagnostics
+        .iter()
+        .filter(|d| d.status == LineStatus::Warning)
+        .count();
+    let error_count = diagnostics
+        .iter()
+        .filter(|d| d.status == LineStatus::Error)
+        .count();
 
     LintReport {
         diagnostics,

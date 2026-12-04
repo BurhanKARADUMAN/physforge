@@ -1,21 +1,52 @@
-use crate::rng::Rng;
+use crate::rng::{poisson_inverse_cdf, standard_normal_cdf, Rng};
 use crate::units::parse_unit;
 use phys_core::Dimension;
 use std::collections::HashMap;
 
+/// Supported marginal probability distributions for Monte Carlo propagation.
+///
+/// For correlated non-Gaussian inputs, a Gaussian copula maps latent correlated
+/// standard normals through each marginal inverse CDF. Note that the specified
+/// `rho` is the latent Gaussian copula correlation, which closely approximates
+/// (but is not strictly identical to) the output Pearson correlation for strongly
+/// skewed or discrete marginals.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DistributionKind {
+    #[default]
+    Normal,
+    /// Uniform on `[mean - sqrt(3)*sigma, mean + sqrt(3)*sigma]` (Type-B rectangular).
+    Uniform,
+    /// Log-normal matched to positive `mean` and `sigma`.
+    LogNormal,
+    /// Counting distribution with mean `lambda = value_si` (requires `value_si > 0`).
+    Poisson,
+}
+
+impl DistributionKind {
+    pub fn from_str_lossy(s: &str) -> Self {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "uniform" | "rectangular" | "type_b" => Self::Uniform,
+            "lognormal" | "log_normal" | "log-normal" => Self::LogNormal,
+            "poisson" | "counting" => Self::Poisson,
+            _ => Self::Normal,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct InputVar {
     pub name: String,
-    /// SI birimindeki değer
+    /// Value in SI units
     pub value_si: f64,
-    /// SI birimindeki 1-sigma standart belirsizlik
+    /// 1-sigma standard uncertainty in SI units
     pub uncertainty_si: f64,
-    /// Kullanıcının girdiği birim etiketi
+    /// User-entered unit label
     pub unit: String,
-    /// Birimden SI'ya dönüşüm çarpanı
+    /// Multiplicative conversion factor to SI
     pub unit_scale: f64,
     pub dimension: Dimension,
     pub node_id: usize,
+    pub distribution: DistributionKind,
 }
 
 #[derive(Debug, Clone)]
@@ -70,7 +101,7 @@ pub struct DirectBudgetItem {
     pub sigma_component: f64,
     pub variance_contribution: f64,
     pub share_pct: f64,
-    /// Bu değişkenin belirsizliği yarıya indirilirse toplam σ_f yüzde kaç azalır?
+    /// Percentage reduction in total σ_f if this variable's uncertainty is halved.
     pub halving_reduction_pct: f64,
 }
 
@@ -97,6 +128,10 @@ pub struct MonteCarloResult {
     pub skewness: f64,
     pub hist_centers: Vec<f64>,
     pub hist_density: Vec<f64>,
+    /// Optional diagnostic warning if sample count or domain retention is inadequate.
+    pub convergence_warning: Option<String>,
+    /// True if any correlated input uses a non-Gaussian marginal (Gaussian copula used).
+    pub uses_gaussian_copula: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -146,6 +181,17 @@ impl UncertaintyGraph {
         uncertainty: f64,
         unit: &str,
     ) -> Result<usize, String> {
+        self.add_input_with_distribution(name, value, uncertainty, unit, DistributionKind::Normal)
+    }
+
+    pub fn add_input_with_distribution(
+        &mut self,
+        name: &str,
+        value: f64,
+        uncertainty: f64,
+        unit: &str,
+        distribution: DistributionKind,
+    ) -> Result<usize, String> {
         let trimmed = name.trim();
         if trimmed.is_empty() {
             return Err("Değişken adı boş olamaz".to_string());
@@ -161,6 +207,39 @@ impl UncertaintyGraph {
         }
 
         let (scale, dimension) = parse_unit(unit)?;
+        let value_si = value * scale;
+        let uncertainty_si = match distribution {
+            DistributionKind::LogNormal => {
+                if value_si <= 0.0 {
+                    return Err(format!(
+                        "'{}' LogNormal dağılımı için pozitif değer gerektirir",
+                        trimmed
+                    ));
+                }
+                uncertainty * scale
+            }
+            DistributionKind::Poisson => {
+                if value_si <= 0.0 {
+                    return Err(format!(
+                        "'{}' Poisson dağılımı için pozitif ortalama gerektirir",
+                        trimmed
+                    ));
+                }
+                if !dimension.is_dimensionless() {
+                    return Err(format!(
+                        "'{}' Poisson sayım dağılımı boyutsuz olmalıdır, gelen: [{}]",
+                        trimmed, dimension
+                    ));
+                }
+                if uncertainty > 0.0 {
+                    uncertainty * scale
+                } else {
+                    value_si.sqrt()
+                }
+            }
+            DistributionKind::Normal | DistributionKind::Uniform => uncertainty * scale,
+        };
+
         let input_idx = self.inputs.len();
         let node_id = self.nodes.len();
         self.nodes.push(Node {
@@ -170,12 +249,13 @@ impl UncertaintyGraph {
         });
         self.inputs.push(InputVar {
             name: trimmed.to_string(),
-            value_si: value * scale,
-            uncertainty_si: uncertainty * scale,
+            value_si,
+            uncertainty_si,
             unit: unit.trim().to_string(),
             unit_scale: scale,
             dimension,
             node_id,
+            distribution,
         });
         self.input_map.insert(trimmed.to_string(), input_idx);
         Ok(node_id)
@@ -194,7 +274,19 @@ impl UncertaintyGraph {
             return Err(format!("Korelasyonda bilinmeyen değişken: '{}'", b));
         }
         if !rho.is_finite() || !(-1.0..=1.0).contains(&rho) {
-            return Err(format!("Korelasyon katsayısı ρ ∈ [-1, 1] olmalıdır (gelen: {})", rho));
+            return Err(format!(
+                "Korelasyon katsayısı ρ ∈ [-1, 1] olmalıdır (gelen: {})",
+                rho
+            ));
+        }
+        let duplicate = self.correlations.iter().any(|c| {
+            (c.var_a == a && c.var_b == b) || (c.var_a == b && c.var_b == a)
+        });
+        if duplicate {
+            return Err(format!(
+                "'{}' ve '{}' arasında yinelenen korelasyon tanımı",
+                a, b
+            ));
         }
         self.correlations.push(CorrelationPair {
             var_a: a.to_string(),
@@ -283,7 +375,6 @@ impl UncertaintyGraph {
             return Err(format!("Üs boyutsuz olmalıdır, gelen: [{}]", exp_dim));
         }
 
-        // Sabit üs durumunu yakala: x^2, x^-2, x^0.5
         let const_exp = match self.nodes[exp].op {
             Op::Const(v) => Some(v),
             Op::Neg(inner) => match self.nodes[inner].op {
@@ -296,7 +387,9 @@ impl UncertaintyGraph {
         let base_dim = self.nodes[base].dimension;
         if let Some(p) = const_exp {
             let out_dim = if (p - p.round()).abs() < 1e-12 && p.abs() <= 10.0 {
-                base_dim.powi(p.round() as i8)
+                base_dim
+                    .try_powi(p.round() as i8)
+                    .map_err(|e| format!("Üs boyut taşması: {}", e))?
             } else if (p - 0.5).abs() < 1e-12 {
                 base_dim
                     .sqrt()
@@ -305,7 +398,9 @@ impl UncertaintyGraph {
                 let half = base_dim
                     .sqrt()
                     .map_err(|e| format!("Üs -0.5 boyut hatası: {}", e))?;
-                Dimension::DIMENSIONLESS / half
+                Dimension::DIMENSIONLESS
+                    .try_div_dim(half)
+                    .map_err(|e| format!("Üs -0.5 boyut taşması: {}", e))?
             } else if base_dim.is_dimensionless() {
                 Dimension::DIMENSIONLESS
             } else {
@@ -379,7 +474,6 @@ impl UncertaintyGraph {
         Ok(id)
     }
 
-    /// Forward değerlendirme (herhangi bir giriş vektörü için).
     fn eval_forward(&self, input_vals: &[f64], buf: &mut [f64]) -> bool {
         for (i, node) in self.nodes.iter().enumerate() {
             let v = match node.op {
@@ -397,12 +491,24 @@ impl UncertaintyGraph {
                 Op::Neg(a) => -buf[a],
                 Op::PowConst(a, p) => {
                     if (p - p.round()).abs() < 1e-12 {
-                        buf[a].powi(p.round() as i32)
+                        let pi = p.round() as i32;
+                        if pi < 0 && buf[a] == 0.0 {
+                            return false;
+                        }
+                        buf[a].powi(pi)
                     } else {
+                        if buf[a] < 0.0 || (buf[a] == 0.0 && p <= 0.0) {
+                            return false;
+                        }
                         buf[a].powf(p)
                     }
                 }
-                Op::Pow(a, b) => buf[a].powf(buf[b]),
+                Op::Pow(a, b) => {
+                    if buf[a] < 0.0 || (buf[a] == 0.0 && buf[b] <= 0.0) {
+                        return false;
+                    }
+                    buf[a].powf(buf[b])
+                }
                 Op::Sqrt(a) => {
                     if buf[a] < 0.0 {
                         return false;
@@ -424,7 +530,12 @@ impl UncertaintyGraph {
                 Op::Exp(a) => buf[a].exp(),
                 Op::Sin(a) => buf[a].sin(),
                 Op::Cos(a) => buf[a].cos(),
-                Op::Tan(a) => buf[a].tan(),
+                Op::Tan(a) => {
+                    if buf[a].cos().abs() < 1e-12 {
+                        return false;
+                    }
+                    buf[a].tan()
+                }
                 Op::Abs(a) => buf[a].abs(),
             };
             if !v.is_finite() {
@@ -435,8 +546,8 @@ impl UncertaintyGraph {
         true
     }
 
-    /// Reverse-mode autodiff ile target_node'un tüm giriş değişkenlerine göre kısmi türevlerini döner.
-    fn compute_gradients(&self, target_node: usize, vals: &[f64]) -> Vec<f64> {
+    /// Reverse-mode autodiff gradients with boundary checks for singular derivatives.
+    fn compute_gradients(&self, target_node: usize, vals: &[f64]) -> Result<Vec<f64>, String> {
         let mut adj = vec![0.0_f64; self.nodes.len()];
         adj[target_node] = 1.0;
 
@@ -474,20 +585,31 @@ impl UncertaintyGraph {
                     } else if (p - 2.0).abs() < 1e-12 {
                         2.0 * vals[a]
                     } else if (p - p.round()).abs() < 1e-12 {
-                        p * vals[a].powi((p.round() as i32) - 1)
+                        let pi = p.round() as i32;
+                        if pi <= 0 && vals[a] == 0.0 {
+                            return Err("Tekil türev: 0 tabanında negatif/sıfır üs".to_string());
+                        }
+                        p * vals[a].powi(pi - 1)
                     } else {
+                        if vals[a] == 0.0 && p < 1.0 {
+                            return Err("Tekil türev: x=0 noktasında kesirli üs türevi tanımsız".to_string());
+                        }
                         p * vals[a].powf(p - 1.0)
                     };
                     adj[a] += g * deriv;
                 }
                 Op::Pow(a, b) => {
+                    if vals[a] <= 0.0 {
+                        return Err("Değişken üs türevi için taban pozitif olmalıdır (a > 0)".to_string());
+                    }
                     adj[a] += g * vals[b] * vals[a].powf(vals[b] - 1.0);
                     adj[b] += g * vals[i] * vals[a].ln();
                 }
                 Op::Sqrt(a) => {
-                    if vals[i] > 0.0 {
-                        adj[a] += g / (2.0 * vals[i]);
+                    if vals[i] == 0.0 {
+                        return Err("Tekil türev: sqrt(0) noktasında türev tanımsız".to_string());
                     }
+                    adj[a] += g / (2.0 * vals[i]);
                 }
                 Op::Ln(a) => {
                     adj[a] += g / vals[a];
@@ -506,22 +628,36 @@ impl UncertaintyGraph {
                 }
                 Op::Tan(a) => {
                     let c = vals[a].cos();
+                    if c.abs() < 1e-12 {
+                        return Err("Tekil türev: tan(x) kutup noktası".to_string());
+                    }
                     adj[a] += g / (c * c);
                 }
                 Op::Abs(a) => {
-                    adj[a] += g * vals[a].signum();
+                    let s = if vals[a] > 0.0 {
+                        1.0
+                    } else if vals[a] < 0.0 {
+                        -1.0
+                    } else {
+                        0.0
+                    };
+                    adj[a] += g * s;
                 }
             }
         }
 
-        self.inputs.iter().map(|inp| adj[inp.node_id]).collect()
+        let grads: Vec<f64> = self.inputs.iter().map(|inp| adj[inp.node_id]).collect();
+        if grads.iter().any(|x| !x.is_finite()) {
+            return Err("Türev hesaplamasında sonlu olmayan (NaN/Inf) değer oluştu".to_string());
+        }
+        Ok(grads)
     }
 
     fn build_correlation_matrix(&self) -> Result<Vec<Vec<f64>>, String> {
         let m = self.inputs.len();
         let mut mat = vec![vec![0.0_f64; m]; m];
-        for i in 0..m {
-            mat[i][i] = 1.0;
+        for (i, row) in mat.iter_mut().enumerate().take(m) {
+            row[i] = 1.0;
         }
         for c in &self.correlations {
             let i = *self
@@ -538,34 +674,72 @@ impl UncertaintyGraph {
         Ok(mat)
     }
 
-    /// Korelasyon matrisi R için Cholesky çarpanı L (L * L^T = R).
-    /// Pozitif yarı-tanımlı (PSD, ör. ρ = ±1) matrisleri de kararlı biçimde destekler.
-    fn cholesky_psd(r: &[Vec<f64>]) -> Result<Vec<Vec<f64>>, String> {
+    /// Numerically robust Cholesky factorization `L` (`L * L^T = R`) for symmetric
+    /// positive-semidefinite (PSD) correlation matrices.
+    ///
+    /// Rejects non-PSD matrices including zero-pivot inconsistencies such as
+    /// `[[1, 1, 0], [1, 1, 0.5], [0, 0.5, 1]]` by verifying off-diagonal residuals
+    /// whenever a pivot vanishes AND validating the reconstructed product `L * L^T ≈ R`.
+    pub fn cholesky_psd(r: &[Vec<f64>]) -> Result<Vec<Vec<f64>>, String> {
         let m = r.len();
         let mut l = vec![vec![0.0_f64; m]; m];
+        const PIVOT_TOL: f64 = 1e-12;
+        const NEG_TOL: f64 = -1e-10;
+        const RECON_TOL: f64 = 1e-7;
 
         for i in 0..m {
+            if r[i].len() != m {
+                return Err("Korelasyon matrisi kare olmalıdır".to_string());
+            }
             for j in 0..=i {
+                if !r[i][j].is_finite() || (r[i][j] - r[j][i]).abs() > 1e-9 {
+                    return Err("Korelasyon matrisi sonlu ve simetrik olmalıdır".to_string());
+                }
                 let mut sum = 0.0;
                 for k in 0..j {
                     sum += l[i][k] * l[j][k];
                 }
                 if i == j {
                     let diag = r[i][i] - sum;
-                    if diag < -1e-8 {
+                    if diag < NEG_TOL {
                         return Err(
                             "Korelasyon matrisi fiziksel olarak geçersiz (pozitif yarı-tanımlı değil)"
                                 .to_string(),
                         );
                     }
-                    l[i][j] = diag.max(0.0).sqrt();
-                } else if l[j][j] > 1e-12 {
-                    l[i][j] = (r[i][j] - sum) / l[j][j];
+                    l[i][j] = if diag > PIVOT_TOL { diag.sqrt() } else { 0.0 };
                 } else {
-                    l[i][j] = 0.0;
+                    let residual = r[i][j] - sum;
+                    if l[j][j] > PIVOT_TOL {
+                        l[i][j] = residual / l[j][j];
+                    } else if residual.abs() <= RECON_TOL {
+                        l[i][j] = 0.0;
+                    } else {
+                        return Err(
+                            "Korelasyon matrisi fiziksel olarak geçersiz (sıfır pivot tutarsızlığı — pozitif yarı-tanımlı değil)"
+                                .to_string(),
+                        );
+                    }
                 }
             }
         }
+
+        // Verify exact reconstruction L * L^T ≈ R across all entries.
+        for i in 0..m {
+            for j in 0..=i {
+                let mut prod = 0.0;
+                for k in 0..=j {
+                    prod += l[i][k] * l[j][k];
+                }
+                if (prod - r[i][j]).abs() > RECON_TOL {
+                    return Err(
+                        "Korelasyon matrisi Cholesky yeniden oluşturma doğrulamasından geçemedi (PSD değil)"
+                            .to_string(),
+                    );
+                }
+            }
+        }
+
         Ok(l)
     }
 
@@ -590,7 +764,33 @@ impl UncertaintyGraph {
         (total_var.max(0.0), uncorr_var.max(0.0))
     }
 
-    /// Grafiği değerlendirir: analitik korelasyonlu hata bütçesi + ara adımlar + Monte Carlo + LaTeX tablo.
+    fn transform_marginal(inp: &InputVar, corr_z: f64) -> f64 {
+        match inp.distribution {
+            DistributionKind::Normal => inp.value_si + inp.uncertainty_si * corr_z,
+            DistributionKind::Uniform => {
+                let u = standard_normal_cdf(corr_z);
+                let half_width = 3.0_f64.sqrt() * inp.uncertainty_si;
+                inp.value_si + half_width * (2.0 * u - 1.0)
+            }
+            DistributionKind::LogNormal => {
+                if inp.uncertainty_si == 0.0 {
+                    inp.value_si
+                } else {
+                    let rel_var = (inp.uncertainty_si / inp.value_si).powi(2);
+                    let sigma_ln_sq = (1.0 + rel_var).ln();
+                    let mu_ln = inp.value_si.ln() - 0.5 * sigma_ln_sq;
+                    (mu_ln + sigma_ln_sq.sqrt() * corr_z).exp()
+                }
+            }
+            DistributionKind::Poisson => {
+                let u = standard_normal_cdf(corr_z);
+                poisson_inverse_cdf(inp.value_si, u, corr_z)
+            }
+        }
+    }
+
+    /// Evaluates the DAG: analytical correlated error budget, lineage steps,
+    /// correlated Monte Carlo (Normal or Gaussian-copula non-Gaussian), and LaTeX table.
     pub fn evaluate(
         &self,
         target_name: Option<&str>,
@@ -613,16 +813,18 @@ impl UncertaintyGraph {
         let nominal_inputs: Vec<f64> = self.inputs.iter().map(|i| i.value_si).collect();
         let mut vals = vec![0.0_f64; self.nodes.len()];
         if !self.eval_forward(&nominal_inputs, &mut vals) {
-            return Err("Nominal değerlerde tanımsız işlem (sıfıra bölme, negatif kök veya log<=0)".to_string());
+            return Err(
+                "Nominal değerlerde tanımsız işlem (sıfıra bölme, negatif kök veya log<=0)"
+                    .to_string(),
+            );
         }
 
         let corr_mat = self.build_correlation_matrix()?;
         let chol = Self::cholesky_psd(&corr_mat)?;
 
-        // Her ara adımın değer ve belirsizliğini hesapla (Soy ağacı için)
         let mut step_evals = Vec::with_capacity(self.steps.len());
         for step in &self.steps {
-            let g = self.compute_gradients(step.node_id, &vals);
+            let g = self.compute_gradients(step.node_id, &vals)?;
             let (var, _) = self.variance_from_grads(&g, &corr_mat);
             step_evals.push(StepEvaluation {
                 name: step.name.clone(),
@@ -634,9 +836,8 @@ impl UncertaintyGraph {
             });
         }
 
-        // Hedef düğümün tam bütçe analizi
         let target_node = target_step.node_id;
-        let grads = self.compute_gradients(target_node, &vals);
+        let grads = self.compute_gradients(target_node, &vals)?;
         let (total_var, uncorr_var) = self.variance_from_grads(&grads, &corr_mat);
         let total_sigma = total_var.sqrt();
         let uncorr_sigma = uncorr_var.sqrt();
@@ -652,7 +853,6 @@ impl UncertaintyGraph {
                 0.0
             };
 
-            // "Bu değişkenin belirsizliğini yarıya indirirsem toplam σ_f yüzde kaç azalır?"
             let halving_reduction_pct = if total_sigma > 0.0 {
                 let mut new_var = 0.0;
                 for a in 0..m {
@@ -719,7 +919,12 @@ impl UncertaintyGraph {
                 .total_cmp(&a.covariance_term.abs())
         });
 
-        // Korelasyonlu Monte Carlo örneklemesi
+        let uses_gaussian_copula = !self.correlations.is_empty()
+            && self
+                .inputs
+                .iter()
+                .any(|inp| inp.distribution != DistributionKind::Normal);
+
         let n_mc = mc_samples.clamp(500, 100_000);
         let mut rng = Rng::new(seed);
         let mut z = vec![0.0_f64; m];
@@ -736,7 +941,7 @@ impl UncertaintyGraph {
                 for k in 0..=i {
                     corr_z += chol[i][k] * z[k];
                 }
-                sample_inputs[i] = self.inputs[i].value_si + self.inputs[i].uncertainty_si * corr_z;
+                sample_inputs[i] = Self::transform_marginal(&self.inputs[i], corr_z);
             }
             if self.eval_forward(&sample_inputs, &mut sample_buf) {
                 outputs.push(sample_buf[target_node]);
@@ -748,6 +953,23 @@ impl UncertaintyGraph {
         }
 
         let valid_n = outputs.len();
+        let valid_ratio = (valid_n as f64) / (n_mc as f64);
+        let convergence_warning = if valid_ratio < 0.90 {
+            Some(format!(
+                "Domain truncation warning: only {:.1}% ({}/{}) of Monte Carlo samples remained in valid domain.",
+                valid_ratio * 100.0,
+                valid_n,
+                n_mc
+            ))
+        } else if valid_n < 2_000 {
+            Some(format!(
+                "Low sample count warning: {} samples may yield noisy tail quantiles (recommend >= 5,000).",
+                valid_n
+            ))
+        } else {
+            None
+        };
+
         let mean = outputs.iter().sum::<f64>() / (valid_n as f64);
         let var_mc = outputs
             .iter()
@@ -756,12 +978,11 @@ impl UncertaintyGraph {
             / ((valid_n - 1).max(1) as f64);
         let std_mc = var_mc.sqrt();
         let skewness = if std_mc > 0.0 {
-            let m3 = outputs
+            outputs
                 .iter()
                 .map(|&x| ((x - mean) / std_mc).powi(3))
                 .sum::<f64>()
-                / (valid_n as f64);
-            m3
+                / (valid_n as f64)
         } else {
             0.0
         };
@@ -784,7 +1005,6 @@ impl UncertaintyGraph {
         let p84 = quantile(0.84135);
         let p975 = quantile(0.975);
 
-        // Histogram (36 kutu, %0.5 .. %99.5 aralığında aykırı uçları kırparak)
         let n_bins = 36usize;
         let lo = quantile(0.004);
         let hi = quantile(0.996);
@@ -843,6 +1063,8 @@ impl UncertaintyGraph {
                 skewness,
                 hist_centers,
                 hist_density,
+                convergence_warning,
+                uses_gaussian_copula,
             },
             nonlinearity_ratio_pct,
             latex_table,
@@ -858,8 +1080,12 @@ fn format_latex_table(
     direct: &[DirectBudgetItem],
     covs: &[CovarianceBudgetItem],
 ) -> String {
+    let has_negative_cov = covs.iter().any(|c| c.covariance_term < 0.0);
     let mut out = String::new();
-    out.push_str(&format!("% Generated by {}\n", phys_core::attribution::signature_line()));
+    out.push_str(&format!(
+        "% Generated by {}\n",
+        phys_core::attribution::signature_line()
+    ));
     out.push_str("\\begin{table}[htbp]\n");
     out.push_str("\\centering\n");
     out.push_str(&format!(
@@ -886,6 +1112,10 @@ fn format_latex_table(
         "\\textbf{{Total}} (${}$) & ${:.4e} \\pm {:.2e}$ & --- & 100.0\\% \\\\\n",
         target_name, val, sigma
     ));
-    out.push_str("\\hline\n\\end{tabular}\n\\end{table}");
+    out.push_str("\\hline\n\\end{tabular}\n");
+    if has_negative_cov {
+        out.push_str("\\vspace{2pt}\n{\\footnotesize Note: Negative covariance terms indicate correlated error cancellation; individual direct variance shares may exceed 100\\% while the algebraic sum of direct and covariance shares equals 100\\%.}\n");
+    }
+    out.push_str("\\end{table}");
     out
 }

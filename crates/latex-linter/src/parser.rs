@@ -19,6 +19,12 @@ enum Token {
     RBrace,
 }
 
+/// Commands that alter mathematical semantics and cannot be safely ignored or treated as scalar symbols.
+const UNSUPPORTED_SEMANTIC_COMMANDS: &[&str] = &[
+    "int", "iint", "iiint", "oint", "sum", "prod", "lim", "partial", "nabla", "grad", "div",
+    "curl", "det", "matrix", "pmatrix", "bmatrix",
+];
+
 fn tokenize_latex(input: &str) -> Result<Vec<Token>, String> {
     let chars: Vec<char> = input.chars().collect();
     let mut i = 0;
@@ -57,7 +63,6 @@ fn tokenize_latex(input: &str) -> Result<Vec<Token>, String> {
                 if i >= chars.len() {
                     break;
                 }
-                // Boşluk veya satır sonu komutları: \, \; \! \quad \\
                 if !chars[i].is_ascii_alphabetic() {
                     i += 1;
                     continue;
@@ -67,13 +72,20 @@ fn tokenize_latex(input: &str) -> Result<Vec<Token>, String> {
                     i += 1;
                 }
                 let cmd: String = chars[start..i].iter().collect();
+                if UNSUPPORTED_SEMANTIC_COMMANDS.contains(&cmd.as_str()) {
+                    return Err(format!(
+                        "Desteklenmeyen matematiksel operatör '\\{}': anlam kaybını önlemek için otomatik atlanmadı",
+                        cmd
+                    ));
+                }
                 match cmd.as_str() {
                     "frac" | "dfrac" | "tfrac" => tokens.push(Token::Frac),
                     "sqrt" => tokens.push(Token::Sqrt),
                     "cdot" | "times" => tokens.push(Token::Star),
                     "sin" | "cos" | "tan" | "exp" | "ln" | "log" => tokens.push(Token::Func(cmd)),
-                    "left" | "right" | "quad" | "qquad" | "displaystyle" | "mathrm" | "mathbf" | "vec" | "hat" => {
-                        // Görsel boyut/stil makrosu — atla
+                    "left" | "right" | "quad" | "qquad" | "displaystyle" | "mathrm" | "mathbf"
+                    | "vec" | "hat" => {
+                        // Purely visual formatting macro
                     }
                     "varepsilon" => tokens.push(Token::Symbol("\\epsilon".into())),
                     "varphi" => tokens.push(Token::Symbol("\\phi".into())),
@@ -81,7 +93,6 @@ fn tokenize_latex(input: &str) -> Result<Vec<Token>, String> {
                 }
             }
             ch if ch.is_ascii_alphabetic() => {
-                // LaTeX matematiğinde tek harfli semboller (ör. mc^2 -> m * c^2)
                 tokens.push(Token::Symbol(ch.to_string()));
                 i += 1;
             }
@@ -186,7 +197,6 @@ impl LatexParser {
         if let Some(Token::Caret) = self.peek() {
             self.next();
             let exp = self.parse_group_or_atom()?;
-            // Fizikte e^{-t/\tau} Euler üssü olarak yorumlanır
             if let Expr::Symbol(ref s) = base {
                 if s == "e" {
                     return Ok(Expr::Func("exp".into(), Box::new(exp)));
@@ -262,7 +272,6 @@ impl LatexParser {
                 Ok(Expr::Sqrt(Box::new(inner)))
             }
             Some(Token::Func(fname)) => {
-                // \sin^2(\theta) tarzı üslü fonksiyon desteği
                 let fn_power = if let Some(Token::Caret) = self.peek() {
                     self.next();
                     Some(self.parse_group_or_atom()?)

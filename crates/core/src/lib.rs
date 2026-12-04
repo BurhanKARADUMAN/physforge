@@ -13,7 +13,9 @@ pub use units::Unit;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::constants::{C, EPSILON_0, K_B, MU_0};
+    use crate::constants::{
+        CONSTANT_REGISTRY, C, EPSILON_0, E_CHARGE, G, H, HBAR, K_B, MU_0, M_E, M_P, N_A,
+    };
 
     #[test]
     fn dimension_mismatch_is_caught_on_addition() {
@@ -91,5 +93,110 @@ mod tests {
             len.try_sqrt(),
             Err(PhysicsError::FractionalDimension { root: 2, .. })
         ));
+    }
+
+    #[test]
+    fn dimension_overflow_is_detected_explicitly() {
+        let big = Dimension::new(100, 0, 0, 0, 0, 0, 0);
+        assert_eq!(
+            big.try_mul_dim(big),
+            Err(PhysicsError::DimensionOverflow {
+                operation: "mul_dim"
+            })
+        );
+        let neg_big = Dimension::new(-100, 0, 0, 0, 0, 0, 0);
+        assert_eq!(
+            big.try_div_dim(neg_big),
+            Err(PhysicsError::DimensionOverflow {
+                operation: "div_dim"
+            })
+        );
+        assert_eq!(
+            Dimension::CAPACITANCE.try_powi(40),
+            Err(PhysicsError::DimensionOverflow { operation: "powi" })
+        );
+    }
+
+    #[test]
+    fn common_derived_dimensions_satisfy_si_identities() {
+        assert_eq!(Dimension::MASS * Dimension::ACCELERATION, Dimension::FORCE);
+        assert_eq!(Dimension::FORCE * Dimension::LENGTH, Dimension::ENERGY);
+        assert_eq!(Dimension::ENERGY / Dimension::TIME, Dimension::POWER);
+        assert_eq!(Dimension::FORCE / Dimension::AREA, Dimension::PRESSURE);
+        assert_eq!(Dimension::CURRENT * Dimension::TIME, Dimension::CHARGE);
+        assert_eq!(Dimension::ENERGY / Dimension::CHARGE, Dimension::VOLTAGE);
+        assert_eq!(Dimension::VOLTAGE / Dimension::CURRENT, Dimension::RESISTANCE);
+        assert_eq!(Dimension::CHARGE / Dimension::VOLTAGE, Dimension::CAPACITANCE);
+        assert_eq!(
+            Dimension::VOLTAGE * Dimension::TIME / Dimension::CURRENT,
+            Dimension::INDUCTANCE
+        );
+        assert_eq!(
+            Dimension::FORCE / (Dimension::CURRENT * Dimension::LENGTH),
+            Dimension::MAGNETIC_FLUX_DENSITY
+        );
+        assert_eq!(Dimension::DIMENSIONLESS / Dimension::TIME, Dimension::FREQUENCY);
+    }
+
+    #[test]
+    fn quantity_rejects_nan_inf_negative_uncertainty_and_overflow() {
+        assert!(matches!(
+            Quantity::new(f64::NAN, 0.1, Dimension::LENGTH),
+            Err(PhysicsError::NonFiniteValue { .. })
+        ));
+        assert!(matches!(
+            Quantity::new(f64::INFINITY, 0.1, Dimension::LENGTH),
+            Err(PhysicsError::NonFiniteValue { .. })
+        ));
+        assert!(matches!(
+            Quantity::new(1.0, -0.1, Dimension::LENGTH),
+            Err(PhysicsError::NegativeUncertainty { .. })
+        ));
+        assert!(matches!(
+            Quantity::try_exact(f64::NAN, Dimension::TIME),
+            Err(PhysicsError::NonFiniteValue { .. })
+        ));
+
+        let huge = Quantity::try_exact(1e300, Dimension::DIMENSIONLESS).unwrap();
+        assert!(matches!(
+            huge.try_exp(),
+            Err(PhysicsError::NumericalOverflow { operation: "exp" })
+        ));
+        assert!(matches!(
+            huge.try_mul(huge),
+            Err(PhysicsError::NumericalOverflow { operation: "mul" })
+        ));
+
+        let zero = Quantity::try_exact(0.0, Dimension::TIME).unwrap();
+        let dist = Quantity::try_exact(10.0, Dimension::LENGTH).unwrap();
+        assert_eq!(dist.try_div(zero), Err(PhysicsError::DivisionByZero));
+    }
+
+    #[test]
+    fn correlated_arithmetic_distinguishes_cancellation_and_reinforcement() {
+        let a = Quantity::new(10.0, 1.0, Dimension::LENGTH).unwrap();
+        let b = Quantity::new(10.0, 1.0, Dimension::LENGTH).unwrap();
+
+        let sub_indep = a.try_sub(b).unwrap();
+        let sub_pos = a.try_sub_correlated(b, 1.0).unwrap();
+        let add_pos = a.try_add_correlated(b, 1.0).unwrap();
+
+        assert!((sub_indep.uncertainty() - std::f64::consts::SQRT_2).abs() < 1e-12);
+        assert!(sub_pos.uncertainty() < 1e-12);
+        assert!((add_pos.uncertainty() - 2.0).abs() < 1e-12);
+
+        let ratio_corr = a.try_div_correlated(b, 1.0).unwrap();
+        assert!(ratio_corr.uncertainty() < 1e-12);
+        assert!(a.try_add_correlated(b, 1.5).is_err());
+    }
+
+    #[test]
+    fn codata_2022_constants_are_consistent_and_documented() {
+        assert_eq!(CONSTANT_REGISTRY.len(), 11);
+        for q in [C, H, HBAR, E_CHARGE, K_B, N_A, G, EPSILON_0, MU_0, M_E, M_P] {
+            assert!(q.validate().is_ok());
+        }
+        assert!((HBAR.value() - H.value() / std::f64::consts::TAU).abs() < 1e-49);
+        assert_eq!(G.dimension(), Dimension::new(3, -1, -2, 0, 0, 0, 0));
     }
 }

@@ -1,4 +1,4 @@
-use crate::radon::{sample_bilinear, Sinogram};
+use crate::radon::{sample_bilinear, Sinogram, RAY_STEP_PIXELS};
 use std::f64::consts::PI;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,18 +20,17 @@ impl ReconAlgorithm {
     }
 }
 
-/// Ayrık 1B Ram-Lak veya Shepp-Logan rampa filtresi ile sinogramı satır bazında konvolve eder.
+/// Discrete 1D Ram-Lak or Shepp-Logan ramp filter applied row-wise to the sinogram.
 fn filter_sinogram(sino: &Sinogram, shepp_logan_window: bool) -> Vec<f64> {
     let nb = sino.num_bins;
     let mut filtered = vec![0.0_f64; sino.num_angles * nb];
 
-    // Çekirdek h[k] (k = -(nb-1) .. +(nb-1))
     let mut kernel = vec![0.0_f64; 2 * nb - 1];
     let center = nb - 1;
-    for k_idx in 0..(2 * nb - 1) {
+    for (k_idx, slot) in kernel.iter_mut().enumerate() {
         let k = (k_idx as isize) - (center as isize);
         let kf = k as f64;
-        kernel[k_idx] = if shepp_logan_window {
+        *slot = if shepp_logan_window {
             -2.0 / (PI * PI * (4.0 * kf * kf - 1.0))
         } else if k == 0 {
             0.25
@@ -45,21 +44,26 @@ fn filter_sinogram(sino: &Sinogram, shepp_logan_window: bool) -> Vec<f64> {
     for a in 0..sino.num_angles {
         let row = &sino.data[a * nb..(a + 1) * nb];
         let out_row = &mut filtered[a * nb..(a + 1) * nb];
-        for i in 0..nb {
+        for (i, out_val) in out_row.iter_mut().enumerate() {
             let mut sum = 0.0;
-            for j in 0..nb {
+            for (j, &r_val) in row.iter().enumerate() {
                 let k_idx = (i as isize - j as isize + center as isize) as usize;
-                sum += row[j] * kernel[k_idx];
+                sum += r_val * kernel[k_idx];
             }
-            out_row[i] = sum;
+            *out_val = sum;
         }
     }
 
     filtered
 }
 
-/// Sinogramı (filtreli veya filtresiz) 2B ızgaraya geri-projekte eder.
-pub fn backproject(sino: &Sinogram, proj_data: &[f64], n: usize, normalize_unfiltered: bool) -> Vec<f64> {
+/// Backprojects a sinogram (filtered or unfiltered) onto an `n x n` grid.
+pub fn backproject(
+    sino: &Sinogram,
+    proj_data: &[f64],
+    n: usize,
+    normalize_unfiltered: bool,
+) -> Vec<f64> {
     let nb = sino.num_bins;
     let center = 0.5 * ((n - 1) as f64);
     let d_theta = sino.angular_span_rad / (sino.num_angles as f64);
@@ -87,7 +91,6 @@ pub fn backproject(sino: &Sinogram, proj_data: &[f64], n: usize, normalize_unfil
     }
 
     if normalize_unfiltered {
-        // Filtresiz BP için sadece ölçeği [0, 1] civarına getirip karşılaştırmayı kolaylaştır
         let max_v = img.iter().copied().fold(0.0_f64, f64::max);
         if max_v > 1e-12 {
             for v in &mut img {
@@ -103,12 +106,15 @@ pub fn backproject(sino: &Sinogram, proj_data: &[f64], n: usize, normalize_unfil
     img
 }
 
-/// İteratif SART (Simultaneous Algebraic Reconstruction Technique) + negatif-olmama (μ >= 0) kısıtı.
-/// Eksik açılı (limited-angle) ve gürültülü veride FBP'den belirgin biçimde daha kararlıdır.
+/// Iterative SART (Simultaneous Algebraic Reconstruction Technique) with non-negativity
+/// constraint (`μ >= 0`) and golden-ratio angular ordering.
+///
+/// Uses the exact same `RAY_STEP_PIXELS` discretization as `forward_radon_operator`
+/// so forward and iterative operators are geometrically consistent.
 pub fn reconstruct_sart(sino: &Sinogram, n: usize, iterations: usize, relaxation: f64) -> Vec<f64> {
     let nb = sino.num_bins;
     let center = 0.5 * ((n - 1) as f64);
-    let dl = 0.75_f64;
+    let dl = RAY_STEP_PIXELS;
     let half_ray = 0.72 * (n as f64);
     let n_steps = ((2.0 * half_ray) / dl).ceil() as usize;
     let lambda = relaxation.clamp(0.05, 1.5);
@@ -116,7 +122,6 @@ pub fn reconstruct_sart(sino: &Sinogram, n: usize, iterations: usize, relaxation
 
     let mut img = vec![0.0_f64; n * n];
 
-    // Açı sırasını altın oran permutasyonuyla karıştır -> çok daha hızlı yakınsama
     let mut order: Vec<usize> = (0..sino.num_angles).collect();
     order.sort_by(|&a, &b| {
         let ka = ((a as f64) * 0.618_033_988_75).fract();
@@ -139,7 +144,6 @@ pub fn reconstruct_sart(sino: &Sinogram, n: usize, iterations: usize, relaxation
                 let s = (b as f64) - center;
                 let measured = sino.data[a * nb + b];
 
-                // 1. Mevcut tahminden ışın boyunca ileri projeksiyon ve ışın ağırlığı toplamı
                 let mut pred = 0.0;
                 let mut ray_weight_sum = 0.0;
 
@@ -158,7 +162,6 @@ pub fn reconstruct_sart(sino: &Sinogram, n: usize, iterations: usize, relaxation
                 }
                 let residual_per_len = (measured - pred) / ray_weight_sum;
 
-                // 2. Artığı bilineer ağırlıklarla piksellere geri dağıt
                 for step in 0..=n_steps {
                     let t = -half_ray + (step as f64) * dl;
                     let x = center + s * cos_t - t * sin_t;
@@ -194,7 +197,6 @@ pub fn reconstruct_sart(sino: &Sinogram, n: usize, iterations: usize, relaxation
                 }
             }
 
-            // 3. Açı güncellemesini uygula ve fiziksel μ >= 0 kısıtını koru
             for idx in 0..(n * n) {
                 if update_den[idx] > 1e-6 {
                     img[idx] = (img[idx] + lambda * (update_num[idx] / update_den[idx])).max(0.0);
@@ -230,14 +232,23 @@ pub fn reconstruct(
 #[derive(Debug, Clone, Copy)]
 pub struct ImageMetrics {
     pub rmse: f64,
+    /// PSNR [dB] computed with explicit dynamic range `dynamic_range`.
     pub psnr_db: f64,
+    /// Global SSIM (single full-image statistics, distinct from windowed local SSIM).
     pub ssim: f64,
+    /// Dynamic range `L` used in PSNR (`10 * log10(L^2 / MSE)`) and SSIM constants `C1, C2`.
+    pub dynamic_range: f64,
 }
 
-/// Gerçek fantom ile geri-çatım arasında RMSE, PSNR (dB) ve global SSIM hesaplar.
-pub fn evaluate_quality(truth: &[f64], recon: &[f64]) -> ImageMetrics {
+/// Computes RMSE, PSNR (dB), and global SSIM with explicit dynamic range `L`.
+pub fn evaluate_quality_with_range(
+    truth: &[f64],
+    recon: &[f64],
+    dynamic_range: f64,
+) -> ImageMetrics {
     let len = truth.len().min(recon.len()).max(1);
     let n = len as f64;
+    let l = dynamic_range.max(1e-12);
 
     let mut mse = 0.0;
     let mut mu_x = 0.0;
@@ -268,13 +279,13 @@ pub fn evaluate_quality(truth: &[f64], recon: &[f64]) -> ImageMetrics {
 
     let rmse = mse.sqrt();
     let psnr_db = if mse > 1e-12 {
-        10.0 * (1.0 / mse).log10()
+        10.0 * ((l * l) / mse).log10()
     } else {
-        60.0
+        100.0
     };
 
-    let c1 = 0.01_f64.powi(2);
-    let c2 = 0.03_f64.powi(2);
+    let c1 = (0.01 * l).powi(2);
+    let c2 = (0.03 * l).powi(2);
     let ssim = ((2.0 * mu_x * mu_y + c1) * (2.0 * cov_xy + c2))
         / ((mu_x * mu_x + mu_y * mu_y + c1) * (var_x + var_y + c2));
 
@@ -282,5 +293,11 @@ pub fn evaluate_quality(truth: &[f64], recon: &[f64]) -> ImageMetrics {
         rmse,
         psnr_db,
         ssim: ssim.clamp(-1.0, 1.0),
+        dynamic_range: l,
     }
+}
+
+/// Evaluates quality metrics assuming normalized `[0, 1]` dynamic range (`L = 1.0`).
+pub fn evaluate_quality(truth: &[f64], recon: &[f64]) -> ImageMetrics {
+    evaluate_quality_with_range(truth, recon, 1.0)
 }

@@ -4,21 +4,29 @@ use phys_daq_dsp::{
 };
 use phys_latex_linter::{lint_document, LineStatus};
 use phys_optical_reader::{
-    combine_measurement_uncertainty, decode_analog_gauge, decode_seven_segment, AnalogGaugeConfig,
-    SevenSegConfig,
+    combine_measurement_uncertainty, decode_analog_gauge_calibrated, decode_seven_segment,
+    AnalogGaugeConfig, GaugeTickPoint, SevenSegConfig,
 };
 use phys_reconstruction::{
     build_phantom, evaluate_quality, forward_radon, reconstruct, ReconAlgorithm,
 };
 use phys_signal_chain::{
     analyze_coincidences, analyze_dead_time_and_pileup, compute_cfd_waveform,
-    expected_measured_rate, extract_cfd_triggers, extract_triggers,
+    compute_timing_resolution, expected_measured_rate, extract_cfd_triggers, extract_triggers,
     generate_coincident_pair_events, quantize_waveform, simulate_analog_channel, AdcParams,
     CfdParams, DeadTimeModel, DetectorParams, DiscriminatorParams, Rng, SipmEffects, TiaParams,
 };
-use phys_uncertainty_graph::{parse_formula_script, UncertaintyGraph};
+use phys_uncertainty_graph::{parse_formula_script, DistributionKind, UncertaintyGraph};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
+
+fn default_sipm_microcells() -> usize {
+    3_600
+}
+
+fn default_distribution() -> String {
+    "normal".to_string()
+}
 
 // ============================================================================
 // MODÜL 5: DEDEKTÖR & SİNYAL ZİNCİRİ LABI
@@ -42,6 +50,8 @@ pub struct SignalChainConfig {
     pub coincidence_window_ns: f64,
     pub sipm_crosstalk: f64,
     pub sipm_afterpulse: f64,
+    #[serde(default = "default_sipm_microcells")]
+    pub sipm_num_microcells: usize,
     pub duration_us: f64,
     pub focus_index: usize,
     pub seed: u64,
@@ -79,6 +89,7 @@ pub struct DeadTimeCurve {
 #[derive(Debug, Clone, Serialize)]
 pub struct SignalChainMetrics {
     pub analytical_noise_rms_uv: f64,
+    pub discrete_noise_rms_uv: f64,
     pub adc_lsb_mv: f64,
     pub ch1_true_events: usize,
     pub ch1_triggers: usize,
@@ -87,9 +98,16 @@ pub struct SignalChainMetrics {
     pub expected_accidentals: f64,
     pub mean_dt_ns: Option<f64>,
     pub std_dt_ns: Option<f64>,
+    /// Histogram-derived FWHM [ns] (falls back to Gaussian-equivalent if sparse).
     pub fwhm_dt_ns: Option<f64>,
+    /// Explicitly labeled Gaussian-equivalent FWHM (`2.35482 * std_dt_ns`).
+    pub gaussian_equiv_fwhm_dt_ns: Option<f64>,
     pub pileup_fraction_pct: f64,
+    /// True matched signal detection efficiency [%] (strictly bounded in `[0, 100]`).
     pub efficiency_pct: f64,
+    pub matched_signal_events: usize,
+    pub missed_signal_events: usize,
+    pub false_noise_triggers: usize,
     pub corrected_rate_khz: Option<f64>,
 }
 
@@ -110,6 +128,7 @@ pub fn run_signal_chain_internal(cfg: &SignalChainConfig) -> Result<SignalChainO
             afterpulse_tau_s: 40.0e-9,
             pixel_recovery_tau_s: 20.0e-9,
             dark_count_rate_hz: 50_000.0,
+            num_microcells: cfg.sipm_num_microcells.clamp(64, 100_000),
         });
         d
     } else {
@@ -189,22 +208,18 @@ pub fn run_signal_chain_internal(cfg: &SignalChainConfig) -> Result<SignalChainO
     let dt_analysis =
         analyze_dead_time_and_pileup(&ev1, &trig1, duration_s, dead_time_s, pileup_window_s);
 
-    let (mean_dt_ns, std_dt_ns, fwhm_dt_ns) = if !report.delta_t_s.is_empty() {
-        let n = report.delta_t_s.len() as f64;
-        let mean_s = report.delta_t_s.iter().sum::<f64>() / n;
-        let var_s = report
-            .delta_t_s
-            .iter()
-            .map(|&x| (x - mean_s).powi(2))
-            .sum::<f64>()
-            / n;
-        let std_ns = var_s.sqrt() * 1.0e9;
-        (Some(mean_s * 1.0e9), Some(std_ns), Some(2.35482 * std_ns))
-    } else {
-        (None, None, None)
+    let n_bins = 41usize;
+    let timing = compute_timing_resolution(&report.delta_t_s, window_s, n_bins);
+    let (mean_dt_ns, std_dt_ns, fwhm_dt_ns, gaussian_equiv_fwhm_dt_ns) = match timing {
+        Some(tr) => (
+            Some(tr.mean_s * 1.0e9),
+            Some(tr.std_dev_s * 1.0e9),
+            Some(tr.histogram_fwhm_s.unwrap_or(tr.gaussian_equivalent_fwhm_s) * 1.0e9),
+            Some(tr.gaussian_equivalent_fwhm_s * 1.0e9),
+        ),
+        None => (None, None, None, None),
     };
 
-    let n_bins = 41usize;
     let win_ns = cfg.coincidence_window_ns.clamp(2.0, 100.0);
     let bin_width = (2.0 * win_ns) / (n_bins as f64);
     let mut counts = vec![0u32; n_bins];
@@ -314,6 +329,7 @@ pub fn run_signal_chain_internal(cfg: &SignalChainConfig) -> Result<SignalChainO
         },
         metrics: SignalChainMetrics {
             analytical_noise_rms_uv: wf1.analytical_noise_rms_v * 1.0e6,
+            discrete_noise_rms_uv: wf1.discrete_noise_rms_v * 1.0e6,
             adc_lsb_mv: adc.lsb_volts() * 1.0e3,
             ch1_true_events: dt_analysis.true_count,
             ch1_triggers: trig1.len(),
@@ -323,8 +339,12 @@ pub fn run_signal_chain_internal(cfg: &SignalChainConfig) -> Result<SignalChainO
             mean_dt_ns,
             std_dt_ns,
             fwhm_dt_ns,
+            gaussian_equiv_fwhm_dt_ns,
             pileup_fraction_pct: dt_analysis.pileup_fraction * 100.0,
             efficiency_pct: dt_analysis.observed_efficiency * 100.0,
+            matched_signal_events: dt_analysis.event_matching.matched_signal_events,
+            missed_signal_events: dt_analysis.event_matching.missed_signal_events,
+            false_noise_triggers: dt_analysis.event_matching.false_noise_triggers,
             corrected_rate_khz: dt_analysis
                 .non_paralyzable_corrected_rate_hz
                 .map(|r| r * 1.0e-3),
@@ -351,6 +371,8 @@ pub struct InputDto {
     pub value: f64,
     pub uncertainty: f64,
     pub unit: String,
+    #[serde(default = "default_distribution")]
+    pub distribution: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -412,6 +434,8 @@ pub struct MonteCarloDto {
     pub skewness: f64,
     pub hist_centers: Vec<f64>,
     pub hist_density: Vec<f64>,
+    pub convergence_warning: Option<String>,
+    pub uses_gaussian_copula: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -432,7 +456,8 @@ pub struct UncertaintyOutput {
 pub fn run_uncertainty_internal(cfg: &UncertaintyConfig) -> Result<UncertaintyOutput, String> {
     let mut graph = UncertaintyGraph::new();
     for inp in &cfg.inputs {
-        graph.add_input(&inp.name, inp.value, inp.uncertainty, &inp.unit)?;
+        let dist = DistributionKind::from_str_lossy(&inp.distribution);
+        graph.add_input_with_distribution(&inp.name, inp.value, inp.uncertainty, &inp.unit, dist)?;
     }
     for c in &cfg.correlations {
         graph.add_correlation(&c.var_a, &c.var_b, c.rho)?;
@@ -495,6 +520,8 @@ pub fn run_uncertainty_internal(cfg: &UncertaintyConfig) -> Result<UncertaintyOu
             skewness: eval.monte_carlo.skewness,
             hist_centers: eval.monte_carlo.hist_centers,
             hist_density: eval.monte_carlo.hist_density,
+            convergence_warning: eval.monte_carlo.convergence_warning,
+            uses_gaussian_copula: eval.monte_carlo.uses_gaussian_copula,
         },
         nonlinearity_ratio_pct: eval.nonlinearity_ratio_pct,
         latex_table: eval.latex_table,
@@ -566,11 +593,21 @@ pub fn process_daq_internal(inp: &DaqFrameInput) -> Result<DaqFrameOutput, Strin
 
     let mut stages = Vec::new();
     if inp.notch_enabled {
-        stages.push(Biquad::design(FilterKind::Notch, fs, inp.notch_freq_hz, inp.notch_q));
+        stages.push(Biquad::design(
+            FilterKind::Notch,
+            fs,
+            inp.notch_freq_hz,
+            inp.notch_q,
+        ));
     }
     let main_kind = FilterKind::from_str_lossy(&inp.filter_kind);
     if main_kind != FilterKind::None {
-        stages.push(Biquad::design(main_kind, fs, inp.filter_cutoff_hz, inp.filter_q));
+        stages.push(Biquad::design(
+            main_kind,
+            fs,
+            inp.filter_cutoff_hz,
+            inp.filter_q,
+        ));
     }
 
     let ch1_filtered = apply_filter_chain(&inp.ch1, &stages);
@@ -584,9 +621,20 @@ pub fn process_daq_internal(inp: &DaqFrameInput) -> Result<DaqFrameOutput, Strin
     let st2 = compute_channel_stats(&ch2_filtered);
 
     let min_dist_samples = ((inp.peak_min_distance_ms.max(0.1) * 1e-3) * fs).round() as usize;
-    let peaks1 = detect_peaks(&ch1_filtered, fs, inp.peak_threshold, min_dist_samples.max(1));
-    let peaks2 = detect_peaks(&ch2_filtered, fs, inp.peak_threshold, min_dist_samples.max(1));
-    let coincidence_count = count_peak_coincidences(&peaks1, &peaks2, inp.coinc_window_ms.max(0.1) * 1e-3);
+    let peaks1 = detect_peaks(
+        &ch1_filtered,
+        fs,
+        inp.peak_threshold,
+        min_dist_samples.max(1),
+    );
+    let peaks2 = detect_peaks(
+        &ch2_filtered,
+        fs,
+        inp.peak_threshold,
+        min_dist_samples.max(1),
+    );
+    let coincidence_count =
+        count_peak_coincidences(&peaks1, &peaks2, inp.coinc_window_ms.max(0.1) * 1e-3);
 
     let max_lag = (ch1_filtered.len() / 8).clamp(8, 80);
     let xc = cross_correlate(&ch1_filtered, &ch2_filtered, max_lag, fs);
@@ -633,6 +681,12 @@ pub fn process_daq_frame(input_js: JsValue) -> Result<JsValue, JsValue> {
 // ============================================================================
 
 #[derive(Debug, Clone, Deserialize)]
+pub struct GaugeTickDto {
+    pub angle_deg: f64,
+    pub value: f64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
 pub struct OpticalConfigDto {
     pub mode: String,
     pub roi_x: usize,
@@ -653,6 +707,8 @@ pub struct OpticalConfigDto {
     pub val_max: f64,
     pub dark_needle: bool,
     pub recent_readings: Vec<f64>,
+    #[serde(default)]
+    pub calibration_ticks: Vec<GaugeTickDto>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -680,7 +736,20 @@ pub fn read_optical_frame(
     let h = height as usize;
 
     let out = if cfg.mode == "analog" {
-        let res = decode_analog_gauge(
+        let ticks: Vec<GaugeTickPoint> = cfg
+            .calibration_ticks
+            .iter()
+            .map(|t| GaugeTickPoint {
+                angle_deg: t.angle_deg,
+                value: t.value,
+            })
+            .collect();
+        let tick_opt = if ticks.len() >= 2 {
+            Some(ticks.as_slice())
+        } else {
+            None
+        };
+        let res = decode_analog_gauge_calibrated(
             rgba,
             w,
             h,
@@ -695,6 +764,7 @@ pub fn read_optical_frame(
                 val_max: cfg.val_max,
                 dark_needle: cfg.dark_needle,
             },
+            tick_opt,
         );
         let mut hist = cfg.recent_readings.clone();
         hist.push(res.value);
@@ -738,7 +808,11 @@ pub fn read_optical_frame(
             type_b_sigma: res.type_b_uncertainty,
             total_sigma: total,
             confidence: res.confidence,
-            digit_chars: res.digits.into_iter().map(|d| d.character.to_string()).collect(),
+            digit_chars: res
+                .digits
+                .into_iter()
+                .map(|d| d.character.to_string())
+                .collect(),
         }
     };
 
@@ -776,6 +850,7 @@ pub struct ReconOutputDto {
     pub rmse: f64,
     pub psnr_db: f64,
     pub ssim: f64,
+    pub zero_photon_bins: usize,
     pub slice_truth: Vec<f64>,
     pub slice_recon: Vec<f64>,
 }
@@ -813,6 +888,7 @@ pub fn run_reconstruction_internal(cfg: &ReconConfigDto) -> Result<ReconOutputDt
         rmse: metrics.rmse,
         psnr_db: metrics.psnr_db,
         ssim: metrics.ssim,
+        zero_photon_bins: sino.zero_photon_bins,
         slice_truth,
         slice_recon,
     })
@@ -847,7 +923,7 @@ pub struct LatexLintInput {
 pub struct LatexDiagDto {
     pub line_number: usize,
     pub raw_line: String,
-    pub status: String, // "ok" | "warning" | "error"
+    pub status: String,
     pub lhs_dim: Option<String>,
     pub rhs_dim: Option<String>,
     pub algebra_check: Option<String>,
@@ -902,7 +978,6 @@ pub fn lint_latex_document(input_js: JsValue) -> Result<JsValue, JsValue> {
         .map_err(|e| JsValue::from_str(&format!("LaTeX lint serialize hatası: {e}")))
 }
 
-
 // ============================================================================
 // GÖMÜLÜ YAZAR İMZASI & BÜTÜNLÜK KÖPRÜSÜ
 // ============================================================================
@@ -935,12 +1010,13 @@ pub fn get_provenance() -> Result<JsValue, JsValue> {
 pub fn verify_attribution(displayed: &str) -> bool {
     phys_core::attribution::verify_displayed_attribution(displayed)
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn wasm_bridge_simulation_produces_valid_scope_and_histogram() {
+    fn wasm_bridge_simulation_produces_valid_scope_and_bounded_efficiency() {
         let cfg = SignalChainConfig {
             detector_preset: "pmt".to_string(),
             true_pair_rate_khz: 200.0,
@@ -958,6 +1034,7 @@ mod tests {
             coincidence_window_ns: 20.0,
             sipm_crosstalk: 0.08,
             sipm_afterpulse: 0.02,
+            sipm_num_microcells: 3600,
             duration_us: 150.0,
             focus_index: 0,
             seed: 2026,
@@ -965,23 +1042,47 @@ mod tests {
         let out = run_signal_chain_internal(&cfg).unwrap();
         assert_eq!(out.scope.ch1_mv.len(), 300);
         assert!(out.metrics.coincidences > 5);
+        assert!(out.metrics.efficiency_pct >= 0.0 && out.metrics.efficiency_pct <= 100.0);
     }
 
     #[test]
-    fn wasm_bridge_uncertainty_graph_runs_beer_lambert() {
+    fn wasm_bridge_uncertainty_graph_runs_beer_lambert_and_rejects_bad_psd() {
         let cfg = UncertaintyConfig {
             inputs: vec![
-                InputDto { name: "I".into(), value: 420.0, uncertainty: 18.0, unit: "counts".into() },
-                InputDto { name: "I0".into(), value: 1000.0, uncertainty: 35.0, unit: "counts".into() },
-                InputDto { name: "d".into(), value: 2.5, uncertainty: 0.05, unit: "cm".into() },
+                InputDto {
+                    name: "I".into(),
+                    value: 420.0,
+                    uncertainty: 18.0,
+                    unit: "counts".into(),
+                    distribution: "normal".into(),
+                },
+                InputDto {
+                    name: "I0".into(),
+                    value: 1000.0,
+                    uncertainty: 35.0,
+                    unit: "counts".into(),
+                    distribution: "normal".into(),
+                },
+                InputDto {
+                    name: "d".into(),
+                    value: 2.5,
+                    uncertainty: 0.05,
+                    unit: "cm".into(),
+                    distribution: "uniform".into(),
+                },
             ],
-            correlations: vec![CorrelationDto { var_a: "I".into(), var_b: "I0".into(), rho: 0.85 }],
+            correlations: vec![CorrelationDto {
+                var_a: "I".into(),
+                var_b: "I0".into(),
+                rho: 0.85,
+            }],
             script: "T = I / I0\nmu = -ln(T) / d".into(),
             mc_samples: 5000,
             seed: 42,
         };
         let out = run_uncertainty_internal(&cfg).unwrap();
         assert_eq!(out.dimension, "m^-1");
+        assert!(out.monte_carlo.uses_gaussian_copula);
     }
 
     #[test]
@@ -990,7 +1091,8 @@ mod tests {
         let ch1: Vec<f64> = (0..512)
             .map(|i| {
                 let t = (i as f64) / fs;
-                (std::f64::consts::TAU * 125.0 * t).sin() + 0.8 * (std::f64::consts::TAU * 50.0 * t).sin()
+                (std::f64::consts::TAU * 125.0 * t).sin()
+                    + 0.8 * (std::f64::consts::TAU * 50.0 * t).sin()
             })
             .collect();
         let out = process_daq_internal(&DaqFrameInput {

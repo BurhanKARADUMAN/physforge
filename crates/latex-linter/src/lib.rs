@@ -5,8 +5,9 @@ pub mod symbols;
 
 pub use ast::Expr;
 pub use linter::{
-    check_numerical_equivalence, infer_dimension, lint_document, EquivalenceVerdict,
-    LineDiagnostic, LineStatus, LintReport,
+    check_numerical_equivalence, check_numerical_equivalence_detailed, infer_dimension,
+    lint_document, EquivalenceVerdict, LineDiagnostic, LineStatus, LintReport,
+    NumericalCheckReport,
 };
 pub use parser::parse_latex_expr;
 pub use symbols::{parse_dim_spec, SymbolTable};
@@ -47,6 +48,11 @@ E = \frac{1}{2} m v^2 + m g x
         assert_eq!(rep.ok_count, 2);
         assert_eq!(rep.error_count, 1);
         assert!(rep.diagnostics[2].message.contains("2.0000"));
+        assert!(rep.diagnostics[1]
+            .algebra_check
+            .as_deref()
+            .unwrap_or("")
+            .contains("sembolik ispat değil"));
     }
 
     #[test]
@@ -56,6 +62,22 @@ E = \frac{1}{2} m v^2 + m g x
         assert_eq!(rep.ok_count, 1);
         assert_eq!(rep.error_count, 1);
         assert!(rep.diagnostics[1].message.contains("işaret ters dönmüş"));
+    }
+
+    #[test]
+    fn rejects_unsupported_calculus_operators_instead_of_silently_discarding() {
+        let rep = lint_document("W = \\int F dx", &[]);
+        assert_eq!(rep.error_count, 1);
+        assert!(rep.diagnostics[0].message.contains("Desteklenmeyen matematiksel operatör"));
+    }
+
+    #[test]
+    fn mixed_sign_numerical_check_catches_sqrt_x_squared_vs_x() {
+        // sqrt(x^2) == |x| != x for negative x: multi-regime check must NOT call them equivalent!
+        let e1 = parse_latex_expr("\\sqrt{x^2}").unwrap();
+        let e2 = parse_latex_expr("x").unwrap();
+        let chk = check_numerical_equivalence_detailed(&e1, &e2, 42);
+        assert_eq!(chk.verdict, EquivalenceVerdict::NotEquivalent);
     }
 
     #[test]

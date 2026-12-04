@@ -7,6 +7,9 @@ pub enum PhysicsError {
         expected: Dimension,
         found: Dimension,
     },
+    DimensionOverflow {
+        operation: &'static str,
+    },
     NonDimensionlessArgument {
         found: Dimension,
         operation: &'static str,
@@ -21,6 +24,9 @@ pub enum PhysicsError {
     NonFiniteValue {
         value: f64,
     },
+    NumericalOverflow {
+        operation: &'static str,
+    },
     DivisionByZero,
     InvalidDomain {
         operation: &'static str,
@@ -32,23 +38,49 @@ impl fmt::Display for PhysicsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::DimensionMismatch { expected, found } => {
-                write!(f, "Boyut uyuşmazlığı: beklenen [{}], gelen [{}]", expected, found)
+                write!(
+                    f,
+                    "Dimension mismatch (Boyut uyuşmazlığı): expected [{}], found [{}]",
+                    expected, found
+                )
+            }
+            Self::DimensionOverflow { operation } => {
+                write!(
+                    f,
+                    "SI dimension exponent overflow in '{}' (i8 range [-128, 127] exceeded)",
+                    operation
+                )
             }
             Self::NonDimensionlessArgument { found, operation } => {
-                write!(f, "'{}' işlemi boyutsuz argüman gerektirir, gelen: [{}]", operation, found)
+                write!(
+                    f,
+                    "'{}' requires a dimensionless argument, found [{}]",
+                    operation, found
+                )
             }
             Self::FractionalDimension { dimension, root } => {
-                write!(f, "[{}] boyutunun {}. dereceden tam kökü alınamaz", dimension, root)
+                write!(
+                    f,
+                    "Cannot take exact {}-th root of dimension [{}]",
+                    root, dimension
+                )
             }
             Self::NegativeUncertainty { value } => {
-                write!(f, "Belirsizlik negatif olamaz: {}", value)
+                write!(f, "Uncertainty cannot be negative: {}", value)
             }
             Self::NonFiniteValue { value } => {
-                write!(f, "Sayısal değer sonlu (finite) olmalıdır: {}", value)
+                write!(f, "Numerical value must be finite: {}", value)
             }
-            Self::DivisionByZero => write!(f, "Sıfıra bölme hatası"),
+            Self::NumericalOverflow { operation } => {
+                write!(
+                    f,
+                    "Numerical overflow or non-finite result in '{}'",
+                    operation
+                )
+            }
+            Self::DivisionByZero => write!(f, "Division by zero"),
             Self::InvalidDomain { operation, value } => {
-                write!(f, "'{}' işlemi için geçersiz tanım kümesi değeri: {}", operation, value)
+                write!(f, "Invalid domain value {} for '{}'", value, operation)
             }
         }
     }
