@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PhysForge — Açık Kaynak Fizik Çalışma Tezgâhı</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <strong>PhysForge</strong>
+      <span class="badge">v0.1 WASM</span>
+    </div>
+    <nav class="module-tabs" aria-label="Modüller">
+      <button class="tab active" data-tab="signal-chain">5. Sinyal Zinciri Labı</button>
+      <button class="tab locked" title="Sonraki aşama">6. Hata Bütçesi</button>
+      <button class="tab locked" title="Sonraki aşama">3. Canlı WebSerial DAQ</button>
+      <button class="tab locked" title="Sonraki aşama">1. Optik Okuyucu</button>
+      <button class="tab locked" title="Sonraki aşama">4. Ters Problem</button>
+      <button class="tab locked" title="Sonraki aşama">2. LaTeX Linter</button>
+    </nav>
+    <div class="status" id="statusText">WASM yükleniyor...</div>
+  </header>
+
+  <main class="layout">
+    <aside class="controls">
+      <section class="panel-group">
+        <h3>Dedektör & Kaynak</h3>
+        <label class="field">
+          <span>Sensör Tipi</span>
+          <select id="detectorPreset">
+            <option value="pmt">Hızlı Sintilatör + PMT</option>
+            <option value="sipm">SiPM (Crosstalk + Afterpulse + DCR)</option>
+          </select>
+        </label>
+
+        <label class="slider-field">
+          <div><span>Gerçek Çift Hızı</span><output id="outPairRate">250 kHz</output></div>
+          <input type="range" id="truePairRate" min="10" max="2000" step="10" value="250" />
+        </label>
+
+        <label class="slider-field">
+          <div><span>Arka Plan (Singles/Kanal)</span><output id="outBgRate">50 kHz</output></div>
+          <input type="range" id="bgRate" min="0" max="2000" step="10" value="50" />
+        </label>
+
+        <label class="slider-field">
+          <div><span>Uçuş Süresi Farkı (Δt₀)</span><output id="outOffset">4.5 ns</output></div>
+          <input type="range" id="flightOffset" min="-15" max="15" step="0.5" value="4.5" />
+        </label>
+
+        <label class="slider-field">
+          <div><span>Genlik Dağılımı (σ/μ)</span><output id="outSpread">0.35</output></div>
+          <input type="range" id="gainSpread" min="0.00" max="0.60" step="0.05" value="0.35" />
+        </label>
+
+        <div id="sipmControls" class="sub-group hidden">
+          <label class="slider-field">
+            <div><span>SiPM Crosstalk (p_xt)</span><output id="outCrosstalk">10%</output></div>
+            <input type="range" id="sipmCrosstalk" min="0" max="0.50" step="0.02" value="0.10" />
+          </label>
+          <label class="slider-field">
+            <div><span>SiPM Afterpulse (p_ap)</span><output id="outAfterpulse">4%</output></div>
+            <input type="range" id="sipmAfterpulse" min="0" max="0.30" step="0.01" value="0.04" />
+          </label>
+        </div>
+      </section>
+
+      <section class="panel-group">
+        <h3>Analog Ön-Uç (TIA) & ADC</h3>
+        <label class="slider-field">
+          <div><span>TIA Direnci (R_f)</span><output id="outRf">1000 Ω</output></div>
+          <input type="range" id="feedbackR" min="100" max="5000" step="100" value="1000" />
+        </label>
+        <label class="slider-field">
+          <div><span>Bant Genişliği (-3 dB)</span><output id="outBw">150 MHz</output></div>
+          <input type="range" id="bandwidth" min="20" max="500" step="10" value="150" />
+        </label>
+        <label class="slider-field">
+          <div><span>ADC Çözünürlüğü</span><output id="outBits">12 bit</output></div>
+          <input type="range" id="adcBits" min="8" max="16" step="1" value="12" />
+        </label>
+      </section>
+
+      <section class="panel-group">
+        <h3>Diskriminatör & Eşzamanlılık</h3>
+        <label class="toggle-row">
+          <input type="checkbox" id="useCfd" checked />
+          <span><strong>CFD Aktif</strong> (Time-walk iptali)</span>
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" id="showCfdTrace" checked />
+          <span>Osiloskopta CFD sinyalini çiz</span>
+        </label>
+
+        <label class="slider-field">
+          <div><span>Tetikleme / Arm Eşiği</span><output id="outThresh">35 mV</output></div>
+          <input type="range" id="thresholdMv" min="5" max="250" step="5" value="35" />
+        </label>
+        <label class="slider-field">
+          <div><span>CFD Kesri (f)</span><output id="outCfdFrac">0.30</output></div>
+          <input type="range" id="cfdFraction" min="0.15" max="0.65" step="0.05" value="0.30" />
+        </label>
+        <label class="slider-field">
+          <div><span>CFD Gecikmesi (t_d)</span><output id="outCfdDelay">3.0 ns</output></div>
+          <input type="range" id="cfdDelay" min="1.0" max="15.0" step="0.5" value="3.0" />
+        </label>
+        <label class="slider-field">
+          <div><span>Ölü Zaman (τ_dead)</span><output id="outDeadTime">35 ns</output></div>
+          <input type="range" id="deadTime" min="10" max="300" step="5" value="35" />
+        </label>
+        <label class="slider-field">
+          <div><span>Eşzamanlılık Penceresi (±τ_w)</span><output id="outWindow">20 ns</output></div>
+          <input type="range" id="coincWindow" min="5" max="60" step="1" value="20" />
+        </label>
+      </section>
+
+      <div class="action-row">
+        <button id="btnNextEvent" class="btn primary">Sonraki Eşzamanlılık</button>
+        <button id="btnReseed" class="btn">Yeni Tohum (Seed)</button>
+      </div>
+    </aside>
+
+    <section class="stage">
+      <div class="metrics-grid">
+        <article class="metric-card">
+          <span class="label">Analitik Gürültü (RMS)</span>
+          <strong id="mNoise">—</strong>
+          <small id="mLsb">ADC LSB: —</small>
+        </article>
+        <article class="metric-card">
+          <span class="label">Eşzamanlılık (Ölçülen / Tesadüfi)</span>
+          <strong id="mCoinc">—</strong>
+          <small id="mTriggers">Ch1 / Ch2: —</small>
+        </article>
+        <article class="metric-card">
+          <span class="label">Zamanlama Çözünürlüğü (Δt)</span>
+          <strong id="mTiming">—</strong>
+          <small id="mMeanDt">Ortalama Δt: —</small>
+        </article>
+        <article class="metric-card">
+          <span class="label">Verimlilik & Pile-up</span>
+          <strong id="mEff">—</strong>
+          <small id="mCorrected">Düzeltilmiş Hız: —</small>
+        </article>
+      </div>
+
+      <article class="chart-card scope-card">
+        <div class="card-header">
+          <div>
+            <h2>Canlı Dijital Osiloskop (1 GS/s)</h2>
+            <span class="subtitle" id="scopeInfo">—</span>
+          </div>
+          <div class="legend">
+            <span class="lg ch1">Ch1 (mV)</span>
+            <span class="lg ch2">Ch2 (mV)</span>
+            <span class="lg cfd">Ch1 CFD</span>
+            <span class="lg thresh">Eşik</span>
+          </div>
+        </div>
+        <canvas id="scopeCanvas"></canvas>
+      </article>
+
+      <div class="bottom-charts">
+        <article class="chart-card">
+          <div class="card-header">
+            <div>
+              <h2>Eşzamanlılık Δt Histogramı</h2>
+              <span class="subtitle">t₂ − t₁ zaman farkı dağılımı ve tesadüfi zemin</span>
+            </div>
+          </div>
+          <canvas id="histCanvas"></canvas>
+        </article>
+
+        <article class="chart-card">
+          <div class="card-header">
+            <div>
+              <h2>Knoll Ölü Zaman Eğrisi</h2>
+              <span class="subtitle">Paralize edilemeyen vs. paralize edilebilir rollover</span>
+            </div>
+            <div class="legend">
+              <span class="lg ch1">Non-Paralyzable</span>
+              <span class="lg ch2">Paralyzable</span>
+              <span class="lg op">Mevcut Nokta</span>
+            </div>
+          </div>
+          <canvas id="deadTimeCanvas"></canvas>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

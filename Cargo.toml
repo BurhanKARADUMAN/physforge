@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/core",
     "crates/signal-chain",
+    "crates/wasm-bridge",
 ]
 
 [workspace.package]
