@@ -185,8 +185,7 @@ impl Quantity {
             });
         }
         let value = self.value - rhs.value;
-        let var = self.uncertainty * self.uncertainty
-            + rhs.uncertainty * rhs.uncertainty
+        let var = self.uncertainty * self.uncertainty + rhs.uncertainty * rhs.uncertainty
             - 2.0 * rho * self.uncertainty * rhs.uncertainty;
         let uncertainty = var.max(0.0).sqrt();
         if !value.is_finite() || !uncertainty.is_finite() {

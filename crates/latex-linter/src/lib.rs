@@ -68,7 +68,9 @@ E = \frac{1}{2} m v^2 + m g x
     fn rejects_unsupported_calculus_operators_instead_of_silently_discarding() {
         let rep = lint_document("W = \\int F dx", &[]);
         assert_eq!(rep.error_count, 1);
-        assert!(rep.diagnostics[0].message.contains("Desteklenmeyen matematiksel operatör"));
+        assert!(rep.diagnostics[0]
+            .message
+            .contains("Desteklenmeyen matematiksel operatör"));
     }
 
     #[test]

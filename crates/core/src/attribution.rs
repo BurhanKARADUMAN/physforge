@@ -67,7 +67,11 @@ pub fn verify_displayed_attribution(displayed: &str) -> bool {
 }
 
 pub fn signature_line() -> String {
-    format!("PhysForge v{} · {}", env!("CARGO_PKG_VERSION"), author_name())
+    format!(
+        "PhysForge v{} · {}",
+        env!("CARGO_PKG_VERSION"),
+        author_name()
+    )
 }
 
 #[cfg(test)]

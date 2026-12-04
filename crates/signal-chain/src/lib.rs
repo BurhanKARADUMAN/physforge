@@ -116,8 +116,10 @@ mod tests {
             max_cells_hi,
             sipm.num_microcells
         );
-        let mean_lo = ev_lo.iter().map(|e| e.total_charge_c / q_1pe).sum::<f64>() / ev_lo.len() as f64;
-        let mean_hi = ev_hi.iter().map(|e| e.total_charge_c / q_1pe).sum::<f64>() / ev_hi.len() as f64;
+        let mean_lo =
+            ev_lo.iter().map(|e| e.total_charge_c / q_1pe).sum::<f64>() / ev_lo.len() as f64;
+        let mean_hi =
+            ev_hi.iter().map(|e| e.total_charge_c / q_1pe).sum::<f64>() / ev_hi.len() as f64;
         assert!(mean_hi > mean_lo * 5.0);
         assert!(mean_hi <= sipm.num_microcells as f64);
     }
@@ -189,13 +191,29 @@ mod tests {
         ];
         // 2 matched + 3 noise false triggers -> raw ratio = 2.5, true efficiency must be 1.0
         let triggers = vec![
-            TriggerEvent { timestamp_s: 101.0e-9, peak_v: 0.2 },
-            TriggerEvent { timestamp_s: 250.0e-9, peak_v: 0.05 },
-            TriggerEvent { timestamp_s: 350.0e-9, peak_v: 0.05 },
-            TriggerEvent { timestamp_s: 501.5e-9, peak_v: 0.2 },
-            TriggerEvent { timestamp_s: 700.0e-9, peak_v: 0.05 },
+            TriggerEvent {
+                timestamp_s: 101.0e-9,
+                peak_v: 0.2,
+            },
+            TriggerEvent {
+                timestamp_s: 250.0e-9,
+                peak_v: 0.05,
+            },
+            TriggerEvent {
+                timestamp_s: 350.0e-9,
+                peak_v: 0.05,
+            },
+            TriggerEvent {
+                timestamp_s: 501.5e-9,
+                peak_v: 0.2,
+            },
+            TriggerEvent {
+                timestamp_s: 700.0e-9,
+                peak_v: 0.05,
+            },
         ];
-        let analysis = analyze_dead_time_and_pileup(&true_events, &triggers, 1.0e-6, 30.0e-9, 30.0e-9);
+        let analysis =
+            analyze_dead_time_and_pileup(&true_events, &triggers, 1.0e-6, 30.0e-9, 30.0e-9);
         assert!((analysis.observed_efficiency - 1.0).abs() < 1e-12);
         assert_eq!(analysis.event_matching.matched_signal_events, 2);
         assert_eq!(analysis.event_matching.false_noise_triggers, 3);
@@ -211,7 +229,9 @@ mod tests {
         assert!((hist_fwhm_g - res_g.gaussian_equivalent_fwhm_s).abs() < 0.45e-9);
 
         // Uniform on [-3 ns, +3 ns]: true FWHM is 6.0 ns, whereas 2.35482 * std ≈ 4.08 ns
-        let unif: Vec<f64> = (0..5000).map(|_| (rng.next_f64() * 6.0 - 3.0) * 1.0e-9).collect();
+        let unif: Vec<f64> = (0..5000)
+            .map(|_| (rng.next_f64() * 6.0 - 3.0) * 1.0e-9)
+            .collect();
         let res_u = compute_timing_resolution(&unif, 10.0e-9, 81).unwrap();
         let hist_fwhm_u = res_u.histogram_fwhm_s.unwrap();
         assert!((hist_fwhm_u - 6.0e-9).abs() < 0.6e-9);

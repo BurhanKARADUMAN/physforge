@@ -37,25 +37,53 @@ fn tokenize_latex(input: &str) -> Result<Vec<Token>, String> {
             continue;
         }
         match c {
-            '+' => { tokens.push(Token::Plus); i += 1; }
-            '-' => { tokens.push(Token::Minus); i += 1; }
-            '*' => { tokens.push(Token::Star); i += 1; }
-            '/' => { tokens.push(Token::Slash); i += 1; }
-            '^' => { tokens.push(Token::Caret); i += 1; }
-            '_' => { tokens.push(Token::Underscore); i += 1; }
-            '(' | '[' => { tokens.push(Token::LParen); i += 1; }
-            ')' | ']' => { tokens.push(Token::RParen); i += 1; }
-            '{' => { tokens.push(Token::LBrace); i += 1; }
-            '}' => { tokens.push(Token::RBrace); i += 1; }
+            '+' => {
+                tokens.push(Token::Plus);
+                i += 1;
+            }
+            '-' => {
+                tokens.push(Token::Minus);
+                i += 1;
+            }
+            '*' => {
+                tokens.push(Token::Star);
+                i += 1;
+            }
+            '/' => {
+                tokens.push(Token::Slash);
+                i += 1;
+            }
+            '^' => {
+                tokens.push(Token::Caret);
+                i += 1;
+            }
+            '_' => {
+                tokens.push(Token::Underscore);
+                i += 1;
+            }
+            '(' | '[' => {
+                tokens.push(Token::LParen);
+                i += 1;
+            }
+            ')' | ']' => {
+                tokens.push(Token::RParen);
+                i += 1;
+            }
+            '{' => {
+                tokens.push(Token::LBrace);
+                i += 1;
+            }
+            '}' => {
+                tokens.push(Token::RBrace);
+                i += 1;
+            }
             '0'..='9' | '.' => {
                 let start = i;
                 while i < chars.len() && (chars[i].is_ascii_digit() || chars[i] == '.') {
                     i += 1;
                 }
                 let s: String = chars[start..i].iter().collect();
-                let n: f64 = s
-                    .parse()
-                    .map_err(|_| format!("Geçersiz sayı: '{}'", s))?;
+                let n: f64 = s.parse().map_err(|_| format!("Geçersiz sayı: '{}'", s))?;
                 tokens.push(Token::Number(n));
             }
             '\\' => {

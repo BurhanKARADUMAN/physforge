@@ -60,9 +60,11 @@ impl Dimension {
     pub fn try_mul_dim(self, rhs: Self) -> Result<Self, PhysicsError> {
         let mut out = [0i8; 7];
         for idx in 0..7 {
-            out[idx] = self.exponents[idx]
-                .checked_add(rhs.exponents[idx])
-                .ok_or(PhysicsError::DimensionOverflow { operation: "mul_dim" })?;
+            out[idx] = self.exponents[idx].checked_add(rhs.exponents[idx]).ok_or(
+                PhysicsError::DimensionOverflow {
+                    operation: "mul_dim",
+                },
+            )?;
         }
         Ok(Self { exponents: out })
     }
@@ -71,9 +73,11 @@ impl Dimension {
     pub fn try_div_dim(self, rhs: Self) -> Result<Self, PhysicsError> {
         let mut out = [0i8; 7];
         for idx in 0..7 {
-            out[idx] = self.exponents[idx]
-                .checked_sub(rhs.exponents[idx])
-                .ok_or(PhysicsError::DimensionOverflow { operation: "div_dim" })?;
+            out[idx] = self.exponents[idx].checked_sub(rhs.exponents[idx]).ok_or(
+                PhysicsError::DimensionOverflow {
+                    operation: "div_dim",
+                },
+            )?;
         }
         Ok(Self { exponents: out })
     }

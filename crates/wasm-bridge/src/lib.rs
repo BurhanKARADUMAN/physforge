@@ -296,9 +296,8 @@ pub fn run_signal_chain_internal(cfg: &SignalChainConfig) -> Result<SignalChainO
     for i in 0..curve_pts {
         let r = max_rate_hz * (i as f64) / ((curve_pts - 1) as f64);
         true_rate_mhz.push(r * 1.0e-6);
-        non_paralyzable_mhz.push(
-            expected_measured_rate(r, dead_time_s, DeadTimeModel::NonParalyzable) * 1.0e-6,
-        );
+        non_paralyzable_mhz
+            .push(expected_measured_rate(r, dead_time_s, DeadTimeModel::NonParalyzable) * 1.0e-6);
         paralyzable_mhz
             .push(expected_measured_rate(r, dead_time_s, DeadTimeModel::Paralyzable) * 1.0e-6);
     }
@@ -457,7 +456,13 @@ pub fn run_uncertainty_internal(cfg: &UncertaintyConfig) -> Result<UncertaintyOu
     let mut graph = UncertaintyGraph::new();
     for inp in &cfg.inputs {
         let dist = DistributionKind::from_str_lossy(&inp.distribution);
-        graph.add_input_with_distribution(&inp.name, inp.value, inp.uncertainty, &inp.unit, dist)?;
+        graph.add_input_with_distribution(
+            &inp.name,
+            inp.value,
+            inp.uncertainty,
+            &inp.unit,
+            dist,
+        )?;
     }
     for c in &cfg.correlations {
         graph.add_correlation(&c.var_a, &c.var_b, c.rho)?;

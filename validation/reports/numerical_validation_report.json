@@ -37,9 +37,9 @@
       "level": "Level 1",
       "passed": true,
       "details": {
-        "inner_product_Ax_y": 670.8273756475769,
-        "inner_product_x_ATy": 670.8273756475768,
-        "rel_err": 1.694725675318028e-16
+        "inner_product_Ax_y": 670.8273756475766,
+        "inner_product_x_ATy": 670.8273756475766,
+        "rel_err": 0.0
       }
     },
     {

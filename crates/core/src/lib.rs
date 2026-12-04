@@ -14,7 +14,7 @@ pub use units::Unit;
 mod tests {
     use super::*;
     use crate::constants::{
-        CONSTANT_REGISTRY, C, EPSILON_0, E_CHARGE, G, H, HBAR, K_B, MU_0, M_E, M_P, N_A,
+        C, CONSTANT_REGISTRY, EPSILON_0, E_CHARGE, G, H, HBAR, K_B, MU_0, M_E, M_P, N_A,
     };
 
     #[test]
@@ -125,8 +125,14 @@ mod tests {
         assert_eq!(Dimension::FORCE / Dimension::AREA, Dimension::PRESSURE);
         assert_eq!(Dimension::CURRENT * Dimension::TIME, Dimension::CHARGE);
         assert_eq!(Dimension::ENERGY / Dimension::CHARGE, Dimension::VOLTAGE);
-        assert_eq!(Dimension::VOLTAGE / Dimension::CURRENT, Dimension::RESISTANCE);
-        assert_eq!(Dimension::CHARGE / Dimension::VOLTAGE, Dimension::CAPACITANCE);
+        assert_eq!(
+            Dimension::VOLTAGE / Dimension::CURRENT,
+            Dimension::RESISTANCE
+        );
+        assert_eq!(
+            Dimension::CHARGE / Dimension::VOLTAGE,
+            Dimension::CAPACITANCE
+        );
         assert_eq!(
             Dimension::VOLTAGE * Dimension::TIME / Dimension::CURRENT,
             Dimension::INDUCTANCE
@@ -135,7 +141,10 @@ mod tests {
             Dimension::FORCE / (Dimension::CURRENT * Dimension::LENGTH),
             Dimension::MAGNETIC_FLUX_DENSITY
         );
-        assert_eq!(Dimension::DIMENSIONLESS / Dimension::TIME, Dimension::FREQUENCY);
+        assert_eq!(
+            Dimension::DIMENSIONLESS / Dimension::TIME,
+            Dimension::FREQUENCY
+        );
     }
 
     #[test]

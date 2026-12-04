@@ -75,14 +75,7 @@ impl Biquad {
                 -2.0 * cos_w0,
                 1.0 - alpha,
             ),
-            FilterKind::BandPass => (
-                alpha,
-                0.0,
-                -alpha,
-                1.0 + alpha,
-                -2.0 * cos_w0,
-                1.0 - alpha,
-            ),
+            FilterKind::BandPass => (alpha, 0.0, -alpha, 1.0 + alpha, -2.0 * cos_w0, 1.0 - alpha),
             FilterKind::Notch => (
                 1.0,
                 -2.0 * cos_w0,

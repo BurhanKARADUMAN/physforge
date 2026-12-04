@@ -135,15 +135,14 @@ pub fn decode_analog_gauge_calibrated(
     }
 
     let angle_deg = cfg.start_deg + dir * ((best_k as f64) + sub_offset) * step_deg;
-    let (value, used_nonlinear_calibration) = match calibration_ticks
-        .and_then(|ticks| interpolate_ticks(angle_deg, ticks))
-    {
-        Some(v) => (v, true),
-        None => {
-            let frac = ((angle_deg - cfg.start_deg) / span_deg).clamp(0.0, 1.0);
-            (cfg.val_min + frac * (cfg.val_max - cfg.val_min), false)
-        }
-    };
+    let (value, used_nonlinear_calibration) =
+        match calibration_ticks.and_then(|ticks| interpolate_ticks(angle_deg, ticks)) {
+            Some(v) => (v, true),
+            None => {
+                let frac = ((angle_deg - cfg.start_deg) / span_deg).clamp(0.0, 1.0);
+                (cfg.val_min + frac * (cfg.val_max - cfg.val_min), false)
+            }
+        };
 
     // Angular pixel quantization Type-B uncertainty assuming uniform error over Δθ = max(1/r_outer, step):
     let angular_res_deg = (1.0 / cfg.r_outer.max(10.0)) * (180.0 / PI);

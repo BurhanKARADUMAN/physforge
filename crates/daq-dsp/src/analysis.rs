@@ -156,9 +156,9 @@ pub fn cross_correlate(
         let mut dot = 0.0;
         let i_start = (-lag).max(0) as usize;
         let i_end = ((n as isize) - lag.max(0)) as usize;
-        for i in i_start..i_end {
+        for (i, &v1) in c1.iter().enumerate().take(i_end).skip(i_start) {
             let j = ((i as isize) + lag) as usize;
-            dot += c1[i] * c2[j];
+            dot += v1 * c2[j];
         }
         let r = (dot / denom).clamp(-1.0, 1.0);
         let lag_ms = (lag as f64) * 1000.0 / sample_rate_hz;

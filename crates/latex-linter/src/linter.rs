@@ -34,9 +34,12 @@ pub struct LintReport {
 pub fn infer_dimension(expr: &Expr, symbols: &SymbolTable) -> Result<Dimension, String> {
     match expr {
         Expr::Number(_) => Ok(Dimension::DIMENSIONLESS),
-        Expr::Symbol(s) => symbols
-            .lookup(s)
-            .ok_or_else(|| format!("Tanımsız sembol '{}': '% @dim {}: <birim>' ile tanımlayın", s, s)),
+        Expr::Symbol(s) => symbols.lookup(s).ok_or_else(|| {
+            format!(
+                "Tanımsız sembol '{}': '% @dim {}: <birim>' ile tanımlayın",
+                s, s
+            )
+        }),
         Expr::Neg(a) => infer_dimension(a, symbols),
         Expr::Add(a, b) => {
             let da = infer_dimension(a, symbols)?;
@@ -62,7 +65,8 @@ pub fn infer_dimension(expr: &Expr, symbols: &SymbolTable) -> Result<Dimension, 
             .map_err(|e| format!("Bölme boyut taşması: {}", e)),
         Expr::Sqrt(a) => {
             let da = infer_dimension(a, symbols)?;
-            da.sqrt().map_err(|e| format!("Karekök boyut hatası: {}", e))
+            da.sqrt()
+                .map_err(|e| format!("Karekök boyut hatası: {}", e))
         }
         Expr::Pow(base, exp) => {
             let db = infer_dimension(base, symbols)?;
@@ -93,7 +97,9 @@ pub fn infer_dimension(expr: &Expr, symbols: &SymbolTable) -> Result<Dimension, 
                     return db.sqrt().map_err(|e| format!("Üs 1/2 boyut hatası: {}", e));
                 }
                 if (p + 0.5).abs() < 1e-12 {
-                    let h = db.sqrt().map_err(|e| format!("Üs -1/2 boyut hatası: {}", e))?;
+                    let h = db
+                        .sqrt()
+                        .map_err(|e| format!("Üs -1/2 boyut hatası: {}", e))?;
                     return Dimension::DIMENSIONLESS
                         .try_div_dim(h)
                         .map_err(|e| format!("Üs -1/2 boyut taşması: {}", e));
@@ -102,7 +108,10 @@ pub fn infer_dimension(expr: &Expr, symbols: &SymbolTable) -> Result<Dimension, 
             if db.is_dimensionless() {
                 Ok(Dimension::DIMENSIONLESS)
             } else {
-                Err(format!("[{}] boyutunun bu üssü boyutsal olarak geçersiz", db))
+                Err(format!(
+                    "[{}] boyutunun bu üssü boyutsal olarak geçersiz",
+                    db
+                ))
             }
         }
         Expr::Func(name, arg) => {
@@ -174,10 +183,10 @@ pub fn check_numerical_equivalence_detailed(
         for s in &syms {
             let u = next_u();
             let val = match trial % 4 {
-                0 => 0.65 + 2.85 * u,                       // positive nominal [0.65, 3.5]
-                1 => (u * 2.0 - 1.0) * 4.0,                 // mixed-sign [-4, 4]
-                2 => 0.05 + 0.45 * u,                       // small positive [0.05, 0.5]
-                _ => 5.0 + 45.0 * u,                        // large scale [5, 50]
+                0 => 0.65 + 2.85 * u,       // positive nominal [0.65, 3.5]
+                1 => (u * 2.0 - 1.0) * 4.0, // mixed-sign [-4, 4]
+                2 => 0.05 + 0.45 * u,       // small positive [0.05, 0.5]
+                _ => 5.0 + 45.0 * u,        // large scale [5, 50]
             };
             env.insert(s.clone(), val);
         }

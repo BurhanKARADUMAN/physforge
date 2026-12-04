@@ -60,7 +60,9 @@ impl Rng {
                 }
             }
         } else {
-            (lambda + lambda.sqrt() * self.next_normal()).round().max(0.0)
+            (lambda + lambda.sqrt() * self.next_normal())
+                .round()
+                .max(0.0)
         }
     }
 }

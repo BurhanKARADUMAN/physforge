@@ -42,7 +42,15 @@ mod tests {
     use super::*;
     use std::f64::consts::PI;
 
-    fn fill_rect(rgba: &mut [u8], w: usize, x0: usize, y0: usize, x1: usize, y1: usize, rgb: [u8; 3]) {
+    fn fill_rect(
+        rgba: &mut [u8],
+        w: usize,
+        x0: usize,
+        y0: usize,
+        x1: usize,
+        y1: usize,
+        rgb: [u8; 3],
+    ) {
         for y in y0..y1 {
             for x in x0..x1 {
                 let idx = (y * w + x) * 4;
@@ -193,9 +201,18 @@ mod tests {
 
         // Nonlinear logarithmic-like tick calibration (e.g. ohmmeter/vacuum gauge)
         let ticks = [
-            GaugeTickPoint { angle_deg: 135.0, value: 1.0 },
-            GaugeTickPoint { angle_deg: 270.0, value: 10.0 },
-            GaugeTickPoint { angle_deg: 405.0, value: 100.0 },
+            GaugeTickPoint {
+                angle_deg: 135.0,
+                value: 1.0,
+            },
+            GaugeTickPoint {
+                angle_deg: 270.0,
+                value: 10.0,
+            },
+            GaugeTickPoint {
+                angle_deg: 405.0,
+                value: 100.0,
+            },
         ];
         let res_nl = decode_analog_gauge_calibrated(&rgba, w, h, &cfg, Some(&ticks));
         assert!(res_nl.used_nonlinear_calibration);

@@ -141,8 +141,8 @@ pub fn extract_triggers(
             let frac = (params.threshold_v - v_prev) / (v_curr - v_prev);
             let t_cross = ((i - 1) as f64 + frac) * dt;
 
-            let peak_end = (i + (params.dead_time_s * sample_rate_hz).ceil() as usize)
-                .min(voltages_v.len());
+            let peak_end =
+                (i + (params.dead_time_s * sample_rate_hz).ceil() as usize).min(voltages_v.len());
             let mut peak = v_curr;
             for &vs in &voltages_v[i..peak_end] {
                 if vs > peak {
@@ -227,7 +227,11 @@ pub fn extract_cfd_triggers(
 
         if armed_for_zc && cfd[i - 1] < 0.0 && cfd[i] >= 0.0 {
             let denom = cfd[i] - cfd[i - 1];
-            let frac = if denom > 0.0 { -cfd[i - 1] / denom } else { 0.0 };
+            let frac = if denom > 0.0 {
+                -cfd[i - 1] / denom
+            } else {
+                0.0
+            };
             let t_cross = ((i - 1) as f64 + frac) * dt;
 
             let p_start = i.saturating_sub(delay_samples + 2);
@@ -353,11 +357,7 @@ pub fn compute_timing_resolution(
 
 /// Estimates FWHM directly from a binned histogram over `[-window_s, +window_s]`
 /// using linear interpolation between bins straddling half the peak height.
-pub fn estimate_histogram_fwhm(
-    samples_s: &[f64],
-    window_s: f64,
-    n_bins: usize,
-) -> Option<f64> {
+pub fn estimate_histogram_fwhm(samples_s: &[f64], window_s: f64, n_bins: usize) -> Option<f64> {
     if samples_s.len() < 5 || window_s <= 0.0 || n_bins < 5 {
         return None;
     }

@@ -49,7 +49,9 @@ mod tests {
     fn fft_handles_non_power_of_two_and_nyquist_bin() {
         let fs = 1000.0;
         let n = 700; // truncates to last 512 samples
-        let sig: Vec<f64> = (0..n).map(|i| if i % 2 == 0 { 1.0 } else { -1.0 }).collect();
+        let sig: Vec<f64> = (0..n)
+            .map(|i| if i % 2 == 0 { 1.0 } else { -1.0 })
+            .collect();
         let spec = compute_spectrum(&sig, fs, WindowType::Rectangular);
         assert_eq!(spec.freqs_hz.len(), 257);
         assert!((spec.freqs_hz[256] - 500.0).abs() < 1e-9);
@@ -59,10 +61,25 @@ mod tests {
     #[test]
     fn biquad_filters_are_stable_and_match_analytical_frequency_response() {
         let fs = 2000.0;
-        let lp = Biquad::design(FilterKind::LowPass, fs, 200.0, 0.7071);
-        let hp = Biquad::design(FilterKind::HighPass, fs, 200.0, 0.7071);
+        let lp = Biquad::design(
+            FilterKind::LowPass,
+            fs,
+            200.0,
+            std::f64::consts::FRAC_1_SQRT_2,
+        );
+        let hp = Biquad::design(
+            FilterKind::HighPass,
+            fs,
+            200.0,
+            std::f64::consts::FRAC_1_SQRT_2,
+        );
         let notch = Biquad::design(FilterKind::Notch, fs, 50.0, 12.0);
-        let near_nyquist = Biquad::design(FilterKind::LowPass, fs, 990.0, 0.7071);
+        let near_nyquist = Biquad::design(
+            FilterKind::LowPass,
+            fs,
+            990.0,
+            std::f64::consts::FRAC_1_SQRT_2,
+        );
 
         assert!(lp.is_stable());
         assert!(hp.is_stable());
@@ -71,7 +88,9 @@ mod tests {
 
         // Low-pass: ~1.0 at DC, ~0.707 at fc, strong attenuation at 800 Hz
         assert!((lp.frequency_response_mag(1.0, fs) - 1.0).abs() < 0.01);
-        assert!((lp.frequency_response_mag(200.0, fs) - 0.7071).abs() < 0.02);
+        assert!(
+            (lp.frequency_response_mag(200.0, fs) - std::f64::consts::FRAC_1_SQRT_2).abs() < 0.02
+        );
         assert!(lp.frequency_response_mag(800.0, fs) < 0.06);
 
         // Notch: deep null at 50 Hz, unity gain at 300 Hz

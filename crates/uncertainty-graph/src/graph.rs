@@ -279,9 +279,10 @@ impl UncertaintyGraph {
                 rho
             ));
         }
-        let duplicate = self.correlations.iter().any(|c| {
-            (c.var_a == a && c.var_b == b) || (c.var_a == b && c.var_b == a)
-        });
+        let duplicate = self
+            .correlations
+            .iter()
+            .any(|c| (c.var_a == a && c.var_b == b) || (c.var_a == b && c.var_b == a));
         if duplicate {
             return Err(format!(
                 "'{}' ve '{}' arasında yinelenen korelasyon tanımı",
@@ -592,7 +593,8 @@ impl UncertaintyGraph {
                         p * vals[a].powi(pi - 1)
                     } else {
                         if vals[a] == 0.0 && p < 1.0 {
-                            return Err("Tekil türev: x=0 noktasında kesirli üs türevi tanımsız".to_string());
+                            return Err("Tekil türev: x=0 noktasında kesirli üs türevi tanımsız"
+                                .to_string());
                         }
                         p * vals[a].powf(p - 1.0)
                     };
@@ -600,7 +602,9 @@ impl UncertaintyGraph {
                 }
                 Op::Pow(a, b) => {
                     if vals[a] <= 0.0 {
-                        return Err("Değişken üs türevi için taban pozitif olmalıdır (a > 0)".to_string());
+                        return Err(
+                            "Değişken üs türevi için taban pozitif olmalıdır (a > 0)".to_string()
+                        );
                     }
                     adj[a] += g * vals[b] * vals[a].powf(vals[b] - 1.0);
                     adj[b] += g * vals[i] * vals[a].ln();
@@ -885,10 +889,7 @@ impl UncertaintyGraph {
                 halving_reduction_pct,
             });
         }
-        direct_budget.sort_by(|a, b| {
-            b.variance_contribution
-                .total_cmp(&a.variance_contribution)
-        });
+        direct_budget.sort_by(|a, b| b.variance_contribution.total_cmp(&a.variance_contribution));
 
         let mut covariance_budget = Vec::new();
         for i in 0..m {
@@ -913,11 +914,8 @@ impl UncertaintyGraph {
                 }
             }
         }
-        covariance_budget.sort_by(|a, b| {
-            b.covariance_term
-                .abs()
-                .total_cmp(&a.covariance_term.abs())
-        });
+        covariance_budget
+            .sort_by(|a, b| b.covariance_term.abs().total_cmp(&a.covariance_term.abs()));
 
         let uses_gaussian_copula = !self.correlations.is_empty()
             && self
@@ -971,10 +969,7 @@ impl UncertaintyGraph {
         };
 
         let mean = outputs.iter().sum::<f64>() / (valid_n as f64);
-        let var_mc = outputs
-            .iter()
-            .map(|&x| (x - mean).powi(2))
-            .sum::<f64>()
+        let var_mc = outputs.iter().map(|&x| (x - mean).powi(2)).sum::<f64>()
             / ((valid_n - 1).max(1) as f64);
         let std_mc = var_mc.sqrt();
         let skewness = if std_mc > 0.0 {
@@ -1017,9 +1012,7 @@ impl UncertaintyGraph {
                 counts[idx] += 1;
             }
         }
-        let hist_centers: Vec<f64> = (0..n_bins)
-            .map(|i| lo + ((i as f64) + 0.5) * bw)
-            .collect();
+        let hist_centers: Vec<f64> = (0..n_bins).map(|i| lo + ((i as f64) + 0.5) * bw).collect();
         let hist_density: Vec<f64> = counts
             .iter()
             .map(|&c| (c as f64) / ((valid_n as f64) * bw))

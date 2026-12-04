@@ -59,7 +59,8 @@ impl TiaParams {
 
     /// Single-sided output voltage noise PSD `S_v` [V^2 / Hz] (Johnson-Nyquist + dark shot noise).
     pub fn output_noise_psd_v2_per_hz(&self, dark_current_a: f64) -> f64 {
-        let thermal = 4.0 * K_B.value() * self.temperature_k.max(0.0) * self.feedback_resistance_ohm.max(0.0);
+        let thermal =
+            4.0 * K_B.value() * self.temperature_k.max(0.0) * self.feedback_resistance_ohm.max(0.0);
         let shot = 2.0
             * E_CHARGE.value()
             * dark_current_a.max(0.0)
@@ -96,7 +97,9 @@ impl TiaParams {
     /// Analytical discrete-time output noise RMS voltage matching the implemented IIR filter.
     pub fn discrete_total_noise_rms_v(&self, dark_current_a: f64, sample_rate_hz: f64) -> f64 {
         let psd = self.output_noise_psd_v2_per_hz(dark_current_a);
-        (psd * self.discrete_enbw_hz(sample_rate_hz)).max(0.0).sqrt()
+        (psd * self.discrete_enbw_hz(sample_rate_hz))
+            .max(0.0)
+            .sqrt()
     }
 }
 
@@ -159,7 +162,8 @@ pub fn simulate_analog_channel(
     let tau_lp = 1.0 / (TAU * tia.bandwidth_hz);
     let alpha = dt / (tau_lp + dt);
     let analytical_noise_rms_v = tia.total_noise_rms(detector.dark_current_a)?.value();
-    let discrete_noise_rms_v = tia.discrete_total_noise_rms_v(detector.dark_current_a, sample_rate_hz);
+    let discrete_noise_rms_v =
+        tia.discrete_total_noise_rms_v(detector.dark_current_a, sample_rate_hz);
 
     // White noise sample std dev over Nyquist bandwidth [0, f_s / 2]: sqrt(S_v * f_s / 2)
     let psd = tia.output_noise_psd_v2_per_hz(detector.dark_current_a);

@@ -183,8 +183,8 @@ impl SipmState {
             let dt = t_s - self.last_time_s;
             if tau_rec_s > 0.0 {
                 let frac_depleted = (n_total - self.available_cells).max(0.0);
-                self.available_cells = (n_total - frac_depleted * (-dt / tau_rec_s).exp())
-                    .clamp(0.0, n_total);
+                self.available_cells =
+                    (n_total - frac_depleted * (-dt / tau_rec_s).exp()).clamp(0.0, n_total);
             } else {
                 self.available_cells = n_total;
             }
@@ -193,6 +193,7 @@ impl SipmState {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn push_event_with_physics(
     out: &mut Vec<PulseEvent>,
     rng: &mut Rng,
@@ -276,8 +277,11 @@ fn push_event_with_physics(
 
             state.available_cells = (state.available_cells - (total_fired_cells as f64)).max(0.0);
 
-            let charge_pe =
-                sample_avalanche_charge_pe(rng, total_fired_cells as u64, detector.gain_spread_sigma);
+            let charge_pe = sample_avalanche_charge_pe(
+                rng,
+                total_fired_cells as u64,
+                detector.gain_spread_sigma,
+            );
             out.push(PulseEvent {
                 event_id,
                 parent_id: None,
@@ -382,6 +386,7 @@ pub fn generate_poisson_events(
 }
 
 /// Generates independent background singles plus correlated true coincidence pairs on two channels.
+#[allow(clippy::too_many_arguments)]
 pub fn generate_coincident_pair_events(
     rng: &mut Rng,
     true_pair_rate_hz: f64,
@@ -444,9 +449,8 @@ pub fn generate_coincident_pair_events(
         let mut t = rng.next_exponential(true_pair_rate_hz);
         while t < duration_s {
             let t1 = (t + rng.next_normal(0.0, det1.transit_time_jitter_s)).max(0.0);
-            let t2 =
-                (t + flight_time_offset_s + rng.next_normal(0.0, det2.transit_time_jitter_s))
-                    .max(0.0);
+            let t2 = (t + flight_time_offset_s + rng.next_normal(0.0, det2.transit_time_jitter_s))
+                .max(0.0);
             let n_pe1 = rng.next_poisson(det1.mean_photoelectrons);
             let n_pe2 = rng.next_poisson(det2.mean_photoelectrons);
             if n_pe1 > 0 {

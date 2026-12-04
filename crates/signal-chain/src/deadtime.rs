@@ -105,11 +105,7 @@ pub fn reconstruct_true_rate_paralyzable(
 }
 
 /// Applies an ideal dead-time model directly to sorted arrival timestamps.
-pub fn apply_dead_time(
-    timestamps_s: &[f64],
-    dead_time_s: f64,
-    model: DeadTimeModel,
-) -> Vec<f64> {
+pub fn apply_dead_time(timestamps_s: &[f64], dead_time_s: f64, model: DeadTimeModel) -> Vec<f64> {
     if dead_time_s <= 0.0 {
         return timestamps_s.to_vec();
     }
@@ -198,10 +194,10 @@ pub fn match_events_to_triggers(
             if dt <= win {
                 let dist = dt.abs();
                 if ev.kind == EventKind::Primary {
-                    if best_primary.map_or(true, |(_, d)| dist < d) {
+                    if best_primary.is_none_or(|(_, d)| dist < d) {
                         best_primary = Some((idx, dist));
                     }
-                } else if best_bg.map_or(true, |(_, d)| dist < d) {
+                } else if best_bg.is_none_or(|(_, d)| dist < d) {
                     best_bg = Some((idx, dist));
                 }
             }
@@ -277,7 +273,8 @@ pub fn analyze_dead_time_and_pileup(
     pileup_window_s: f64,
 ) -> DeadTimeAnalysis {
     let match_window_s = pileup_window_s.clamp(10.0e-9, 100.0e-9);
-    let event_matching = match_events_to_triggers(true_events, triggers, duration_s, match_window_s);
+    let event_matching =
+        match_events_to_triggers(true_events, triggers, duration_s, match_window_s);
 
     let true_count = true_events.len();
     let measured_count = triggers.len();

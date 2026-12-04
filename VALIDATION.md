@@ -13,7 +13,7 @@ Copyright 2026 Burhan Karaduman (Apache-2.0)
 | **Level 5 — Experimental** | Comparison against independently acquired real laboratory hardware data | `validation/reference-data/` (ready for datasets) | **Not yet performed** |
 
 ## Test Inventory
-- **Rust Workspace Tests:** 61 unit & integration tests across 8 crates (`phys-core`: 13, `phys-signal-chain`: 11, `phys-uncertainty-graph`: 11, `phys-daq-dsp`: 6, `phys-optical-reader`: 6, `phys-reconstruction`: 5, `phys-latex-linter`: 9, `phys-wasm-bridge`: 5; total 66 test functions including `attribution`).
+- **Rust Workspace Tests:** 64 unit & integration tests passing across 8 crates (`phys-core`: 13, `phys-signal-chain`: 10, `phys-uncertainty-graph`: 11, `phys-daq-dsp`: 6, `phys-optical-reader`: 5, `phys-reconstruction`: 5, `phys-latex-linter`: 9, `phys-wasm-bridge`: 5).
 - **Independent Python Numerical Validation:** 5/5 checks passed (`validation/run_numerical_validation.py`, report saved in `validation/reports/numerical_validation_report.json`).
 - **JavaScript / Extension Checks:** 4/4 tests passed (`node --test tests/js/*.test.mjs`).
 
