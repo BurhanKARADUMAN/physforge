@@ -4,10 +4,15 @@ import init, {
   process_daq_frame,
   read_optical_frame,
   run_reconstruction,
+  lint_latex_document,
+  get_provenance,
+  verify_attribution,
 } from "./pkg/phys_wasm_bridge.js";
 import { initDaqModule } from "./modules/daq.js";
 import { initOpticalModule } from "./modules/optical.js";
 import { initReconstructionModule } from "./modules/reconstruction.js";
+import { initLatexLinterModule } from "./modules/latex_linter.js";
+import { initI18n, t } from "./modules/i18n.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -19,6 +24,7 @@ let lastUncertaintyOutput = null;
 let daqController = null;
 let opticalController = null;
 let reconController = null;
+let latexController = null;
 
 function setStatus(text, isError = false) {
   const el = $("statusText");
@@ -864,14 +870,56 @@ function switchTab(tabId) {
   if (daqController) daqController.setVisible(tabId === "daq");
   if (opticalController) opticalController.setVisible(tabId === "optical");
   if (reconController) reconController.setVisible(tabId === "reconstruction");
+  if (latexController) latexController.setVisible(tabId === "latex-linter");
 
   if (tabId === "signal-chain") runAndRenderSignal();
   else if (tabId === "uncertainty") runAndRenderUncertainty();
 }
 
+function mountEmbeddedProvenance() {
+  const prov = get_provenance();
+  const expectedText = `Built by ${prov.author} · ${prov.project} v${prov.version} (${prov.license})`;
+
+  const ensureFooter = () => {
+    let footer = document.getElementById("authorFooter");
+    if (!footer) {
+      footer = document.createElement("footer");
+      footer.id = "authorFooter";
+      footer.className = "app-footer";
+      document.body.appendChild(footer);
+    }
+    let sig = document.getElementById("authorSignature");
+    if (!sig) {
+      sig = document.createElement("span");
+      sig.id = "authorSignature";
+      footer.appendChild(sig);
+    }
+    if (!verify_attribution(sig.textContent || "")) {
+      sig.textContent = expectedText;
+    }
+    let fp = document.getElementById("authorFingerprint");
+    if (!fp) {
+      fp = document.createElement("span");
+      fp.id = "authorFingerprint";
+      fp.className = "fp-tag";
+      footer.appendChild(fp);
+    }
+    fp.textContent = `WASM Verified · ${prov.fingerprint}`;
+  };
+
+  ensureFooter();
+  const observer = new MutationObserver(() => ensureFooter());
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  return prov;
+}
 async function boot() {
   try {
     await init();
+    const provenance = mountEmbeddedProvenance();
+    initI18n(btnLangToggle, () => {
+      if (activeTab === "signal-chain") runAndRenderSignal();
+      else if (activeTab === "uncertainty") runAndRenderUncertainty();
+    });
     updateSignalReadouts();
     renderUncertaintyEditors();
 
@@ -907,6 +955,13 @@ async function boot() {
       runReconstruction: run_reconstruction,
       prepCanvas,
       drawGrid,
+      setStatus,
+    });
+
+    latexController = initLatexLinterModule({
+      lintLatexDocument: lint_latex_document,
+  get_provenance,
+  verify_attribution,
       setStatus,
     });
 
@@ -959,7 +1014,7 @@ async function boot() {
     $("btnDownloadJson").addEventListener("click", () => {
       if (!lastUncertaintyOutput) return;
       const manifest = {
-        schema: "physforge.uncertainty-graph/v1",
+        schema: "physforge.uncertainty-graph/v1", author: provenance.author, fingerprint: provenance.fingerprint,
         timestamp: new Date().toISOString(),
         config: uState,
         result: lastUncertaintyOutput,

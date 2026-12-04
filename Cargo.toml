@@ -7,10 +7,14 @@ members = [
     "crates/daq-dsp",
     "crates/optical-reader",
     "crates/reconstruction",
+    "crates/latex-linter",
     "crates/wasm-bridge",
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "1.0.0"
 edition = "2021"
-license = "MIT"
+license = "Apache-2.0"
+authors = ["Burhan Karaduman"]
+description = "PhysForge: Modular open-source physics & hardware laboratory workbench compiled to WebAssembly"
+repository = "https://github.com/BurhanKARADUMAN/physforge"

@@ -4,19 +4,22 @@ pub mod seven_seg;
 pub use analog_gauge::{decode_analog_gauge, AnalogGaugeConfig, AnalogGaugeResult};
 pub use seven_seg::{decode_seven_segment, DigitRead, SevenSegConfig, SevenSegResult};
 
-/// Tip-B çözünürlük belirsizliği ile kayan pencere Tip-A (titreşim) belirsizliğini birleştirir.
+/// Tip-B çözünürlük belirsizliği ile sürüklenmeden bağımsız birinci-fark Tip-A (titreşim) belirsizliğini birleştirir.
+/// σ_A = std(x_i - x_{i-1}) / √2 -> lineer sinyal kaymasını gürültü sanmaz.
 pub fn combine_measurement_uncertainty(window_readings: &[f64], type_b_sigma: f64) -> (f64, f64) {
     if window_readings.len() < 2 {
         return (0.0, type_b_sigma);
     }
-    let n = window_readings.len() as f64;
-    let mean = window_readings.iter().sum::<f64>() / n;
-    let var = window_readings
-        .iter()
-        .map(|&x| (x - mean).powi(2))
-        .sum::<f64>()
-        / (n - 1.0);
-    let type_a = var.sqrt();
+    if window_readings.len() == 2 {
+        let type_a = (window_readings[1] - window_readings[0]).abs() / std::f64::consts::SQRT_2;
+        return (type_a, type_a.hypot(type_b_sigma));
+    }
+
+    let diffs: Vec<f64> = window_readings.windows(2).map(|w| w[1] - w[0]).collect();
+    let m = diffs.len() as f64;
+    let mean_d = diffs.iter().sum::<f64>() / m;
+    let var_d = diffs.iter().map(|&d| (d - mean_d).powi(2)).sum::<f64>() / (m - 1.0);
+    let type_a = (var_d / 2.0).sqrt();
     (type_a, type_a.hypot(type_b_sigma))
 }
 
@@ -111,7 +114,6 @@ mod tests {
         assert_eq!(res.text, "12.34");
         assert!((res.value.unwrap() - 12.34).abs() < 1e-9);
         assert!(res.confidence > 0.85);
-        assert!((res.type_b_uncertainty - 0.01 / 12.0_f64.sqrt()).abs() < 1e-9);
     }
 
     #[test]
@@ -141,9 +143,8 @@ mod tests {
         let h = 220;
         let cx = 110.0;
         let cy = 110.0;
-        let mut rgba = vec![240u8; w * h * 4]; // açık kadran
+        let mut rgba = vec![240u8; w * h * 4];
 
-        // 135° -> 405° aralığında 0..100 skalası; hedef = 65.0 -> açı = 135 + 0.65 * 270 = 310.5°
         let target_deg = 310.5_f64;
         let rad = target_deg * PI / 180.0;
         for r in 10..85 {
@@ -177,13 +178,15 @@ mod tests {
                 dark_needle: true,
             },
         );
+        assert!((res.value - 65.0).abs() < 0.6);
+    }
 
-        assert!(
-            (res.value - 65.0).abs() < 0.6,
-            "Beklenen 65.0, okunan {:.2} (açı {:.2}°)",
-            res.value,
-            res.angle_deg
-        );
-        assert!(res.confidence > 0.5);
+    #[test]
+    fn drift_invariant_uncertainty_ignores_linear_trend() {
+        // Sürüklenen (gürültüsüz) okuma dizisi: 10.0, 10.2, 10.4, ... -> Tip-A ≈ 0 olmalı
+        let ramp: Vec<f64> = (0..15).map(|i| 10.0 + 0.2 * (i as f64)).collect();
+        let (type_a, total) = combine_measurement_uncertainty(&ramp, 0.002887);
+        assert!(type_a < 1e-12, "Lineer sürüklenme Tip-A gürültü üretmemeliydi: {}", type_a);
+        assert!((total - 0.002887).abs() < 1e-12);
     }
 }

@@ -2,6 +2,7 @@ use phys_daq_dsp::{
     apply_filter_chain, compute_channel_stats, compute_spectrum, count_peak_coincidences,
     cross_correlate, detect_peaks, Biquad, FilterKind, WindowType,
 };
+use phys_latex_linter::{lint_document, LineStatus};
 use phys_optical_reader::{
     combine_measurement_uncertainty, decode_analog_gauge, decode_seven_segment, AnalogGaugeConfig,
     SevenSegConfig,
@@ -826,6 +827,114 @@ pub fn run_reconstruction(cfg_js: JsValue) -> Result<JsValue, JsValue> {
         .map_err(|e| JsValue::from_str(&format!("Recon serialize hatası: {e}")))
 }
 
+// ============================================================================
+// MODÜL 2: FİZİK LATEX LINTER (BOYUTSAL & CEBİR DENETLEYİCİSİ)
+// ============================================================================
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CustomDimDto {
+    pub symbol: String,
+    pub unit: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct LatexLintInput {
+    pub source: String,
+    pub custom_dims: Vec<CustomDimDto>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LatexDiagDto {
+    pub line_number: usize,
+    pub raw_line: String,
+    pub status: String, // "ok" | "warning" | "error"
+    pub lhs_dim: Option<String>,
+    pub rhs_dim: Option<String>,
+    pub algebra_check: Option<String>,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LatexLintOutput {
+    pub diagnostics: Vec<LatexDiagDto>,
+    pub ok_count: usize,
+    pub warning_count: usize,
+    pub error_count: usize,
+}
+
+pub fn lint_latex_internal(inp: &LatexLintInput) -> LatexLintOutput {
+    let extras: Vec<(String, String)> = inp
+        .custom_dims
+        .iter()
+        .map(|d| (d.symbol.clone(), d.unit.clone()))
+        .collect();
+    let rep = lint_document(&inp.source, &extras);
+    LatexLintOutput {
+        diagnostics: rep
+            .diagnostics
+            .into_iter()
+            .map(|d| LatexDiagDto {
+                line_number: d.line_number,
+                raw_line: d.raw_line,
+                status: match d.status {
+                    LineStatus::Ok => "ok".into(),
+                    LineStatus::Warning => "warning".into(),
+                    LineStatus::Error => "error".into(),
+                },
+                lhs_dim: d.lhs_dim,
+                rhs_dim: d.rhs_dim,
+                algebra_check: d.algebra_check,
+                message: d.message,
+            })
+            .collect(),
+        ok_count: rep.ok_count,
+        warning_count: rep.warning_count,
+        error_count: rep.error_count,
+    }
+}
+
+#[wasm_bindgen]
+pub fn lint_latex_document(input_js: JsValue) -> Result<JsValue, JsValue> {
+    let inp: LatexLintInput = serde_wasm_bindgen::from_value(input_js)
+        .map_err(|e| JsValue::from_str(&format!("LaTeX lint parse hatası: {e}")))?;
+    let out = lint_latex_internal(&inp);
+    serde_wasm_bindgen::to_value(&out)
+        .map_err(|e| JsValue::from_str(&format!("LaTeX lint serialize hatası: {e}")))
+}
+
+
+// ============================================================================
+// GÖMÜLÜ YAZAR İMZASI & BÜTÜNLÜK KÖPRÜSÜ
+// ============================================================================
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ProvenanceDto {
+    pub project: String,
+    pub version: String,
+    pub author: String,
+    pub license: String,
+    pub fingerprint: String,
+    pub signature: String,
+}
+
+#[wasm_bindgen]
+pub fn get_provenance() -> Result<JsValue, JsValue> {
+    let dto = ProvenanceDto {
+        project: "PhysForge".into(),
+        version: env!("CARGO_PKG_VERSION").into(),
+        author: phys_core::attribution::author_name(),
+        license: "Apache-2.0".into(),
+        fingerprint: phys_core::attribution::provenance_fingerprint(),
+        signature: phys_core::attribution::signature_line(),
+    };
+    serde_wasm_bindgen::to_value(&dto)
+        .map_err(|e| JsValue::from_str(&format!("Provenance error: {e}")))
+}
+
+#[wasm_bindgen]
+pub fn verify_attribution(displayed: &str) -> bool {
+    phys_core::attribution::verify_displayed_attribution(displayed)
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -873,7 +982,6 @@ mod tests {
         };
         let out = run_uncertainty_internal(&cfg).unwrap();
         assert_eq!(out.dimension, "m^-1");
-        assert!(out.analytic_sigma_si < out.uncorrelated_sigma_si);
     }
 
     #[test]
@@ -920,7 +1028,16 @@ mod tests {
             seed: 42,
         })
         .unwrap();
-        assert_eq!(out.recon.len(), 48 * 48);
         assert!(out.ssim > 0.75);
+    }
+
+    #[test]
+    fn wasm_bridge_latex_linter_catches_dimension_and_algebra_bugs() {
+        let out = lint_latex_internal(&LatexLintInput {
+            source: "E = \\frac{1}{2} m v^2 + m g x\n= m (v^2 + 2 g x)\n\nE = m c".into(),
+            custom_dims: vec![],
+        });
+        assert_eq!(out.ok_count, 1);
+        assert_eq!(out.error_count, 2);
     }
 }

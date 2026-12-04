@@ -1,0 +1,32 @@
+{
+  "name": "physforge-latex-linter",
+  "displayName": "PhysForge Physics LaTeX Linter",
+  "description": "Real-time SI dimensional analysis and randomized algebraic equivalence linter for physics LaTeX derivations. Built by Burhan Karaduman.",
+  "version": "1.0.0",
+  "publisher": "burhan-karaduman",
+  "license": "Apache-2.0",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": ["Linters", "Other"],
+  "activationEvents": ["onLanguage:latex"],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "physforge.lintActiveDocument",
+        "title": "PhysForge: Check Physics Dimensions & Algebra"
+      }
+    ],
+    "configuration": {
+      "title": "PhysForge Physics LaTeX Linter",
+      "properties": {
+        "physforge.customDimensions": {
+          "type": "object",
+          "default": { "k_s": "N/m" },
+          "description": "Custom symbol-to-SI-unit overrides (e.g. { \"k_s\": \"N/m\", \"T_k\": \"K\" })."
+        }
+      }
+    }
+  }
+}

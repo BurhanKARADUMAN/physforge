@@ -51,7 +51,7 @@ dependencies = [
 
 [[package]]
 name = "phys-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "wasm-bindgen",
@@ -59,45 +59,53 @@ dependencies = [
 
 [[package]]
 name = "phys-daq-dsp"
-version = "0.1.0"
+version = "1.0.0"
+dependencies = [
+ "phys-core",
+]
+
+[[package]]
+name = "phys-latex-linter"
+version = "1.0.0"
 dependencies = [
  "phys-core",
 ]
 
 [[package]]
 name = "phys-optical-reader"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "phys-core",
 ]
 
 [[package]]
 name = "phys-reconstruction"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "phys-core",
 ]
 
 [[package]]
 name = "phys-signal-chain"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "phys-core",
 ]
 
 [[package]]
 name = "phys-uncertainty-graph"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "phys-core",
 ]
 
 [[package]]
 name = "phys-wasm-bridge"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "phys-core",
  "phys-daq-dsp",
+ "phys-latex-linter",
  "phys-optical-reader",
  "phys-reconstruction",
  "phys-signal-chain",

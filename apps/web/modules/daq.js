@@ -465,7 +465,7 @@ export function initDaqModule({ processDaqFrame, prepCanvas, drawGrid, setStatus
 
   $("btnDaqRecord").addEventListener("click", () => {
     if (!recording) {
-      recordedRows = ["time_ms,ch1_raw,ch2_raw"];
+      recordedRows = ["# PhysForge v1.0 by Burhan Karaduman\ntime_ms,ch1_raw,ch2_raw"];
       recording = true;
       $("btnDaqRecord").textContent = "Kaydı Durdur & CSV İndir";
       $("btnDaqRecord").classList.add("primary");

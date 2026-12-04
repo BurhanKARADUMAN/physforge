@@ -481,7 +481,7 @@ export function initOpticalModule({ readOpticalFrame, prepCanvas, drawGrid, setS
 
   $("btnOptRecord").addEventListener("click", () => {
     if (!recording) {
-      csvRows = ["time_s,value,uncertainty,confidence"];
+      csvRows = ["# PhysForge v1.0 by Burhan Karaduman\ntime_s,value,uncertainty,confidence"];
       recording = true;
       $("btnOptRecord").textContent = "Kaydı Durdur & CSV İndir";
       $("btnOptRecord").classList.add("primary");

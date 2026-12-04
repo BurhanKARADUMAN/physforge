@@ -3,6 +3,9 @@ name = "phys-wasm-bridge"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+authors.workspace = true
+description.workspace = true
+repository.workspace = true
 
 [lib]
 crate-type = ["cdylib", "rlib"]
@@ -14,6 +17,7 @@ phys-uncertainty-graph = { path = "../uncertainty-graph" }
 phys-daq-dsp = { path = "../daq-dsp" }
 phys-optical-reader = { path = "../optical-reader" }
 phys-reconstruction = { path = "../reconstruction" }
+phys-latex-linter = { path = "../latex-linter" }
 serde = { version = "1.0", features = ["derive"] }
 serde-wasm-bindgen = "0.6"
 wasm-bindgen = "0.2"

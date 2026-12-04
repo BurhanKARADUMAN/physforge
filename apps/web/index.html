@@ -4,14 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PhysForge — Açık Kaynak Fizik Çalışma Tezgâhı</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=1.0" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
       <span class="dot"></span>
       <strong>PhysForge</strong>
-      <span class="badge">v0.5 WASM</span>
+      <span class="badge">v1.0 WASM</span>
     </div>
     <nav class="module-tabs" aria-label="Modüller">
       <button class="tab active" data-tab="signal-chain">5. Sinyal Zinciri Labı</button>
@@ -19,9 +19,9 @@
       <button class="tab" data-tab="daq">3. Canlı WebSerial DAQ</button>
       <button class="tab" data-tab="optical">1. Optik Okuyucu</button>
       <button class="tab" data-tab="reconstruction">4. Ters Problem</button>
-      <button class="tab locked" title="Sonraki aşama">2. LaTeX Linter</button>
+      <button class="tab" data-tab="latex-linter">2. LaTeX Linter</button>
     </nav>
-    <div class="status" id="statusText">WASM yükleniyor...</div>
+    <div class="topbar-right"><button id="btnLangToggle" class="lang-btn">TR / EN</button><div class="status" id="statusText">WASM yükleniyor...</div></div>
   </header>
 
   <!-- ==================== MODÜL 5: SİNYAL ZİNCİRİ LABI ==================== -->
@@ -36,27 +36,22 @@
             <option value="sipm">SiPM (Crosstalk + Afterpulse + DCR)</option>
           </select>
         </label>
-
         <label class="slider-field">
           <div><span>Gerçek Çift Hızı</span><output id="outPairRate">250 kHz</output></div>
           <input type="range" id="truePairRate" min="10" max="2000" step="10" value="250" />
         </label>
-
         <label class="slider-field">
           <div><span>Arka Plan (Singles/Kanal)</span><output id="outBgRate">50 kHz</output></div>
           <input type="range" id="bgRate" min="0" max="2000" step="10" value="50" />
         </label>
-
         <label class="slider-field">
           <div><span>Uçuş Süresi Farkı (Δt₀)</span><output id="outOffset">4.5 ns</output></div>
           <input type="range" id="flightOffset" min="-15" max="15" step="0.5" value="4.5" />
         </label>
-
         <label class="slider-field">
           <div><span>Genlik Dağılımı (σ/μ)</span><output id="outSpread">0.35</output></div>
           <input type="range" id="gainSpread" min="0.00" max="0.60" step="0.05" value="0.35" />
         </label>
-
         <div id="sipmControls" class="sub-group hidden">
           <label class="slider-field">
             <div><span>SiPM Crosstalk (p_xt)</span><output id="outCrosstalk">10%</output></div>
@@ -95,7 +90,6 @@
           <input type="checkbox" id="showCfdTrace" checked />
           <span>Osiloskopta CFD sinyalini çiz</span>
         </label>
-
         <label class="slider-field">
           <div><span>Tetikleme / Arm Eşiği</span><output id="outThresh">35 mV</output></div>
           <input type="range" id="thresholdMv" min="5" max="250" step="5" value="35" />
@@ -339,12 +333,10 @@
             <option value="webserial">Gerçek USB / WebSerial (UART)</option>
           </select>
         </label>
-
         <label class="slider-field">
           <div><span>Örnekleme Hızı (f_s)</span><output id="outDaqFs">1000 Hz</output></div>
           <input type="range" id="daqFs" min="200" max="4000" step="100" value="1000" />
         </label>
-
         <div id="daqVirtualPanel" class="sub-group">
           <label class="field">
             <span>Sanal Sinyal Profili</span>
@@ -363,7 +355,6 @@
             <input type="range" id="daqVirtualNoise" min="0.00" max="0.60" step="0.02" value="0.12" />
           </label>
         </div>
-
         <div id="daqSerialPanel" class="sub-group hidden">
           <label class="field">
             <span>Baud Hızı</span>
@@ -398,7 +389,6 @@
             <input type="range" id="daqNotchQ" min="2" max="30" step="1" value="12" />
           </label>
         </div>
-
         <label class="field">
           <span>Ana Biquad Filtre</span>
           <select id="daqFilterKind">
@@ -412,7 +402,6 @@
           <div><span>Kesim / Merkez Frekansı</span><output id="outDaqCutoff">200 Hz</output></div>
           <input type="range" id="daqCutoff" min="10" max="480" step="5" value="200" />
         </label>
-
         <label class="field">
           <span>FFT Pencereleme</span>
           <select id="daqWindow">
@@ -541,12 +530,10 @@
             <option value="camera">Canlı Web Kamerası (WebRTC)</option>
           </select>
         </label>
-
         <div id="optCameraPanel" class="sub-group hidden">
           <button id="btnOptCamera" class="btn primary">Kamerayı Başlat</button>
           <small class="hint">Cihaz ekranını mavi ROI çerçevesinin içine hizalayın.</small>
         </div>
-
         <label class="field">
           <span>Okuma Modu</span>
           <select id="optMode">
@@ -554,7 +541,6 @@
             <option value="analog">Analog İbreli Gösterge (Manometre / Ampermetre)</option>
           </select>
         </label>
-
         <label class="field">
           <span>Ölçüm Birimi</span>
           <select id="optUnit">
@@ -566,7 +552,6 @@
             <option value="Ohm">Ohm</option>
           </select>
         </label>
-
         <label class="slider-field">
           <div><span>Sanal Kamera Gürültüsü / Titreşim</span><output id="outOptNoise">12%</output></div>
           <input type="range" id="optCamNoise" min="0" max="40" step="2" value="12" />
@@ -734,7 +719,6 @@
             <option value="bp">Filtresiz Geri-Projeksiyon (BP)</option>
           </select>
         </label>
-
         <div id="recSartPanel" class="sub-group hidden">
           <label class="slider-field">
             <div><span>SART İterasyon Sayısı</span><output id="outRecIters">16 iter</output></div>
@@ -745,7 +729,6 @@
             <input type="range" id="recRelax" min="0.10" max="1.20" step="0.05" value="0.60" />
           </label>
         </div>
-
         <label class="slider-field">
           <div><span>1B Kesit Satırı (y)</span><output id="outRecSlice">Satır 32</output></div>
           <input type="range" id="recSlice" min="4" max="59" step="1" value="32" />
@@ -827,6 +810,84 @@
     </section>
   </main>
 
-  <script type="module" src="app.js"></script>
+  <!-- ==================== MODÜL 2: FİZİK LATEX LINTER ==================== -->
+  <main class="layout layout-wide-sidebar tab-view" id="view-latex-linter">
+    <aside class="controls">
+      <section class="panel-group">
+        <h3>Hazır Türetme Örneği</h3>
+        <select id="lintPreset">
+          <option value="bug-hunt">Hata Avı (Katsayı + Boyut + Aşkın Argüman)</option>
+          <option value="relativity-qm">Görelilik, De Broglie & Johnson-Nyquist (Temiz)</option>
+          <option value="oscillator">Harmonik Salınıcı & İşaret Terslenmesi</option>
+        </select>
+      </section>
+
+      <section class="panel-group">
+        <div class="section-head">
+          <h3>Özel Sembol Boyutları</h3>
+          <button id="btnLintAddDim" class="btn-mini">+ Sembol</button>
+        </div>
+        <div id="lintCustomList" class="dynamic-list"></div>
+        <small class="hint">Alternatif olarak belgede <code>% @dim sembol: N/m</code> satırı yazabilirsin. Alt indisler (<code>v_0</code>, <code>m_1</code>, <code>R_f</code>) otomatik miras alır.</small>
+      </section>
+
+      <section class="panel-group">
+        <h3>Yerleşik Sabitler & Semboller</h3>
+        <small class="hint">
+          <strong>Sabitler:</strong> <code>c</code>, <code>h</code>, <code>\hbar</code>, <code>k_B</code>, <code>G</code>, <code>\epsilon_0</code>, <code>\mu_0</code>, <code>e</code>, <code>m_e</code>, <code>m_p</code><br/>
+          <strong>Mekanik:</strong> <code>m, x, r, L, t, T, v, a, g, p, F, E, K, U, P, \omega, \lambda, \tau, \rho</code><br/>
+          <strong>EM:</strong> <code>q, Q, I, V, R, C, B</code>
+        </small>
+      </section>
+    </aside>
+
+    <section class="stage">
+      <div class="metrics-grid">
+        <article class="metric-card">
+          <span class="label">Denetlenen Satır</span>
+          <strong id="lintMTotal">—</strong>
+          <small id="lintMTime">—</small>
+        </article>
+        <article class="metric-card">
+          <span class="label">Doğrulanan (Temiz)</span>
+          <strong id="lintMOk" style="color:var(--green);">—</strong>
+          <small>Boyut + Cebir tutarlı</small>
+        </article>
+        <article class="metric-card">
+          <span class="label">Yakalanan Hata</span>
+          <strong id="lintMErr" style="color:var(--danger);">—</strong>
+          <small>Boyut veya cebir kırılması</small>
+        </article>
+        <article class="metric-card">
+          <span class="label">Uyarı</span>
+          <strong id="lintMWarn" style="color:var(--amber);">—</strong>
+          <small>Bağlam / tanım kümesi</small>
+        </article>
+      </div>
+
+      <article class="chart-card">
+        <div class="card-header">
+          <div>
+            <h2>Canlı Fizik LaTeX Editörü</h2>
+            <span class="subtitle">Yazdıkça her tuşta boyut analizi + 16 noktalı rastgele sayısal denklik testi çalışır</span>
+          </div>
+        </div>
+        <textarea id="lintEditor" rows="12" spellcheck="false" style="font-size:13px;"></textarea>
+      </article>
+
+      <article class="chart-card">
+        <div class="card-header">
+          <div>
+            <h2>Satır Bazlı Tanı Raporu</h2>
+            <span class="subtitle">SI boyut vektörleri ve adım adım cebirsel geçiş teşhisi</span>
+          </div>
+        </div>
+        <div id="lintResults" class="lint-results"></div>
+      </article>
+    </section>
+  </main>
+
+  <footer class="app-footer" id="authorFooter"><span id="authorSignature">PhysForge</span><span id="authorFingerprint" class="fp-tag"></span></footer>
+  <script type="module" src="app.js?v=1.0"></script>
 </body>
 </html>
