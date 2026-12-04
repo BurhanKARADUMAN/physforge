@@ -103,4 +103,45 @@ mod tests {
         assert!((m.ssim - 1.0).abs() < 1e-12);
         assert_eq!(m.dynamic_range, 1.0);
     }
+
+    #[test]
+    fn external_sinogram_import_and_resampling_reconstruct_accurately() {
+        let n = 48;
+        let truth = shepp_logan(n);
+        let sino = forward_radon(&truth, n, 45, 180.0, 0.0, 1);
+
+        // Exact bin match roundtrip
+        let imported =
+            Sinogram::from_external_resampled(&sino.data, sino.num_angles, sino.num_bins, n, 180.0)
+                .expect("valid external sinogram must parse");
+        let rec_orig = reconstruct(&sino, n, ReconAlgorithm::FbpRamLak, 10, 0.5);
+        let rec_imp = reconstruct(&imported, n, ReconAlgorithm::FbpRamLak, 10, 0.5);
+        let max_diff = rec_orig
+            .iter()
+            .zip(rec_imp.iter())
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0_f64, f64::max);
+        assert!(
+            max_diff < 1e-12,
+            "Exact external sinogram must match bit-for-bit"
+        );
+
+        // Resampling from 48 bins -> 64 bins succeeds and produces finite output
+        let resampled = Sinogram::from_external_resampled(
+            &sino.data,
+            sino.num_angles,
+            sino.num_bins,
+            64,
+            180.0,
+        )
+        .expect("resampled sinogram must succeed");
+        assert_eq!(resampled.num_bins, 64);
+        let rec_64 = reconstruct(&resampled, 64, ReconAlgorithm::Sart, 6, 0.6);
+        assert_eq!(rec_64.len(), 64 * 64);
+        assert!(rec_64.iter().all(|v| v.is_finite()));
+
+        // NaN and shape mismatches are explicitly rejected
+        assert!(Sinogram::from_external_resampled(&[f64::NAN; 32], 4, 8, 32, 180.0).is_err());
+        assert!(Sinogram::from_external_resampled(&[0.0; 10], 4, 8, 32, 180.0).is_err());
+    }
 }

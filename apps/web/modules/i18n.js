@@ -243,6 +243,13 @@ const TR_TO_EN = {
   "Canlı Akışı 3. DAQ DSP'ye Gönder →": "Stream Live to 3. DAQ DSP →",
   "1. Optik Okuyucu Canlı Akışı": "1. Optical Reader Live Stream",
   "5. Sinyal Zinciri Dalga Formu": "5. Signal Chain Waveform",
+  "Canlı MCA Spektrumu (Darbe Yüksekliği & Gauss Pik Uyumu)": "Live MCA Spectrum (Pulse Height & Gaussian Peak Fit)",
+  "MCA Sayım": "MCA Counts",
+  "Gauss Uyumu": "Gaussian Fit",
+  "Harici Sinogram (CSV)": "External Sinogram (CSV)",
+  "Sinogram CSV Yükle": "Load Sinogram CSV",
+  "Sinogram CSV İndir": "Export Sinogram CSV",
+  "Fantom Moduna Dön": "Return to Phantom Mode",
 };
 
 const originalTextMap = new WeakMap();

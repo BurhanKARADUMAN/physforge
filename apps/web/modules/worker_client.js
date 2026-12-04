@@ -11,7 +11,7 @@ export function createComputeClient(fallbackFns = {}) {
   function initWorker() {
     if (worker || workerFailed || typeof Worker === "undefined") return;
     try {
-      worker = new Worker(new URL("../worker.js?v=2.0", import.meta.url), { type: "module" });
+      worker = new Worker(new URL("../worker.js?v=2.1.0", import.meta.url), { type: "module" });
       worker.onmessage = (event) => {
         const { id, ok, result, elapsedMs, error } = event.data || {};
         const entry = inflight.get(id);

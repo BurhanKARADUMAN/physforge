@@ -358,6 +358,96 @@ function renderSignalMetrics(m) {
   $("mCorrected").textContent = matchInfo ? `${matchInfo} · ${rateInfo}` : `Düzeltilmiş: ${rateInfo}`;
 }
 
+
+function drawMcaSpectrum(out) {
+  const canvas = $("mcaCanvas");
+  if (!canvas || !out?.mca) return;
+  const { ctx, w, h } = prepCanvas(canvas);
+  const pad = { left: 46, right: 16, top: 14, bottom: 26 };
+  const plotW = w - pad.left - pad.right;
+  const plotH = h - pad.top - pad.bottom;
+
+  const mca = out.mca;
+  const sub = $("mcaSubtitle");
+  if (!mca.counts || mca.counts.length === 0) {
+    drawGrid(ctx, pad, plotW, plotH, 5, 4);
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "12px monospace";
+    ctx.fillText("MCA spektrumu için yeterli tetikleme yok", pad.left + 12, pad.top + 28);
+    if (sub) sub.textContent = "Yeterli tetikleme yok — eşiği düşürün veya MC olay sayısını artırın";
+    return;
+  }
+
+  const maxBar = Math.max(1, ...mca.counts);
+  const maxFit = mca.fit_curve ? Math.max(0, ...mca.fit_curve) : 0;
+  const yMax = Math.max(maxBar, maxFit) * 1.15;
+
+  drawGrid(ctx, pad, plotW, plotH, 5, 4);
+
+  const n = mca.counts.length;
+  const barW = plotW / n;
+
+  ctx.fillStyle = "rgba(56, 189, 248, 0.58)";
+  ctx.strokeStyle = "rgba(56, 189, 248, 0.9)";
+  ctx.lineWidth = 1;
+  for (let i = 0; i < n; i++) {
+    const bh = (mca.counts[i] / yMax) * plotH;
+    const x = pad.left + i * barW;
+    const y = pad.top + plotH - bh;
+    ctx.fillRect(x + 0.5, y, Math.max(1, barW - 1), bh);
+  }
+
+  if (mca.peak_mean_mv !== null && mca.fit_curve && mca.fit_curve.length === n) {
+    ctx.strokeStyle = "#f59e0b";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const x = pad.left + (i + 0.5) * barW;
+      const y = pad.top + plotH - (mca.fit_curve[i] / yMax) * plotH;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    const xMin = mca.bin_centers_mv[0];
+    const xMax = mca.bin_centers_mv[n - 1];
+    const span = Math.max(1e-6, xMax - xMin);
+    const frac = (mca.peak_mean_mv - xMin) / span;
+    if (frac >= 0 && frac <= 1) {
+      const mx = pad.left + (0.5 / n + frac * (1 - 1 / n)) * plotW;
+      ctx.save();
+      ctx.strokeStyle = "#fde68a";
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(mx, pad.top);
+      ctx.lineTo(mx, pad.top + plotH);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (sub) {
+      sub.textContent = `N=${mca.total_counts} · μ=${mca.peak_mean_mv.toFixed(1)} ± ${mca.peak_mean_err_mv.toFixed(2)} mV · FWHM=${mca.peak_fwhm_mv.toFixed(1)} mV · R=${mca.resolution_pct.toFixed(1)}% · R²=${mca.fit_r2.toFixed(3)}`;
+    }
+  } else if (sub) {
+    sub.textContent = `N=${mca.total_counts} olay (Gauss pik uyumu için MC olay sayısını artırın)`;
+  }
+
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "11px monospace";
+  for (let i = 0; i <= 4; i++) {
+    const val = (yMax * (4 - i)) / 4;
+    ctx.fillText(Math.round(val).toString(), 6, pad.top + (plotH * i) / 4 + 4);
+  }
+  const xMin = mca.bin_centers_mv[0];
+  const xMax = mca.bin_centers_mv[n - 1];
+  for (let i = 0; i <= 5; i++) {
+    const v = xMin + ((xMax - xMin) * i) / 5;
+    const tx = pad.left + (plotW * i) / 5;
+    ctx.fillText(`${v.toFixed(0)} mV`, Math.max(pad.left, Math.min(w - 48, tx - 14)), h - 8);
+  }
+}
+
 async function runAndRenderSignal() {
   const cfg = readSignalConfig();
   try {
@@ -381,6 +471,7 @@ async function runAndRenderSignal() {
     drawScope(lastSignalOutput);
     drawHistogram(lastSignalOutput);
     drawDeadTimeCurve(lastSignalOutput);
+    drawMcaSpectrum(lastSignalOutput);
     setStatus(`${engine} hazır · ${elapsed.toFixed(1)} ms`);
   } catch (err) {
     setStatus(`Simülasyon hatası: ${err}`);
@@ -1101,6 +1192,16 @@ async function boot() {
           distribution: "normal",
         });
       }
+      const mca = lastSignalOutput.mca;
+      if (mca && mca.peak_mean_mv !== null && mca.peak_mean_err_mv !== null) {
+        items.push({
+          name: "V_mca",
+          value: Number(mca.peak_mean_mv.toFixed(3)),
+          uncertainty: Number(Math.max(1e-3, mca.peak_mean_err_mv).toFixed(4)),
+          unit: "mV",
+          distribution: "normal",
+        });
+      }
       if (items.length > 0) {
         publish(CHANNELS.UNCERTAINTY_INJECT, {
           items,
@@ -1168,6 +1269,7 @@ async function boot() {
         drawScope(lastSignalOutput);
         drawHistogram(lastSignalOutput);
         drawDeadTimeCurve(lastSignalOutput);
+    drawMcaSpectrum(lastSignalOutput);
       } else if (activeTab === "uncertainty" && lastUncertaintyOutput) {
         drawDag(lastUncertaintyOutput);
         drawBudgetBars(lastUncertaintyOutput);

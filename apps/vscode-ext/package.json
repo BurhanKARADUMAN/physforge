@@ -2,7 +2,7 @@
   "name": "physforge-latex-linter",
   "displayName": "PhysForge Physics LaTeX Linter",
   "description": "Real-time SI dimensional analysis and randomized algebraic equivalence linter for physics LaTeX derivations. Built by Burhan Karaduman.",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "publisher": "burhan-karaduman",
   "license": "Apache-2.0",
   "engines": {

@@ -2,6 +2,7 @@ pub mod deadtime;
 pub mod detector;
 pub mod digitizer;
 pub mod frontend;
+pub mod mca;
 pub mod rng;
 
 pub use deadtime::{
@@ -20,6 +21,7 @@ pub use digitizer::{
     TimingResolution, TriggerEvent,
 };
 pub use frontend::{simulate_analog_channel, AnalogWaveform, TiaParams};
+pub use mca::{compute_mca_spectrum, GaussianPeakFit, McaSpectrum, GAUSSIAN_FWHM_FACTOR};
 pub use rng::Rng;
 
 #[cfg(test)]
@@ -380,5 +382,54 @@ mod tests {
         assert!((sim_m_np - th_m_np).abs() / th_m_np < 0.03);
         assert!((sim_m_p - th_m_p).abs() / th_m_p < 0.05);
         assert!(sim_m_p < 0.5 * sim_m_np);
+    }
+
+    #[test]
+    fn mca_gaussian_peak_fit_recovers_centroid_and_resolution() {
+        let mut rng = Rng::new(2026);
+        let true_mu_v = 0.120; // 120 mV
+        let true_sigma_v = 0.010; // 10 mV -> R = 23.548 / 120 = 19.62%
+        let peaks: Vec<f64> = (0..2500)
+            .map(|_| rng.next_normal(true_mu_v, true_sigma_v).max(0.01))
+            .collect();
+
+        let spec = compute_mca_spectrum(&peaks, 48);
+        assert_eq!(spec.total_counts, 2500);
+        let fit = spec
+            .fit
+            .expect("MCA Gaussian fit must succeed on clear peak");
+        assert!(
+            (fit.mean_mv - 120.0).abs() < 1.5,
+            "Expected centroid ~120 mV, got {}",
+            fit.mean_mv
+        );
+        assert!(
+            (fit.sigma_mv - 10.0).abs() < 1.2,
+            "Expected sigma ~10 mV, got {}",
+            fit.sigma_mv
+        );
+        let expected_res = GAUSSIAN_FWHM_FACTOR * 10.0 / 120.0 * 100.0;
+        assert!(
+            (fit.resolution_pct - expected_res).abs() < 2.5,
+            "Expected resolution ~{:.2}%, got {:.2}%",
+            expected_res,
+            fit.resolution_pct
+        );
+        assert!(
+            fit.r_squared > 0.90,
+            "Expected R^2 > 0.90, got {}",
+            fit.r_squared
+        );
+    }
+
+    #[test]
+    fn mca_handles_empty_or_sparse_triggers_safely() {
+        let empty = compute_mca_spectrum(&[], 32);
+        assert_eq!(empty.total_counts, 0);
+        assert!(empty.fit.is_none());
+
+        let sparse = compute_mca_spectrum(&[0.05, 0.06], 32);
+        assert_eq!(sparse.total_counts, 2);
+        assert!(sparse.fit.is_none());
     }
 }

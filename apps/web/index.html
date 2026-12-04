@@ -4,14 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PhysForge — Açık Kaynak Fizik Çalışma Tezgâhı</title>
-  <link rel="stylesheet" href="styles.css?v=2.0" />
+  <link rel="stylesheet" href="styles.css?v=2.1.0" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
       <span class="dot"></span>
       <strong>PhysForge</strong>
-      <span class="badge">v2.0.1 WASM</span>
+      <span class="badge">v2.1.0 WASM</span>
     </div>
     <nav class="module-tabs" aria-label="Modüller">
       <button class="tab active" data-tab="signal-chain">5. Sinyal Zinciri Labı</button>
@@ -194,6 +194,20 @@
           <canvas id="deadTimeCanvas"></canvas>
         </article>
       </div>
+
+      <article class="chart-card">
+        <div class="card-header">
+          <div>
+            <h2>Canlı MCA Spektrumu (Darbe Yüksekliği &amp; Gauss Pik Uyumu)</h2>
+            <span id="mcaSubtitle" class="subtitle">Ch1 genlik dağılımı ve enerji çözünürlüğü R = FWHM / μ</span>
+          </div>
+          <div class="legend">
+            <span class="lg ch1">MCA Sayım</span>
+            <span class="lg ch2">Gauss Uyumu</span>
+          </div>
+        </div>
+        <canvas id="mcaCanvas"></canvas>
+      </article>
     </section>
   </main>
 
@@ -755,6 +769,20 @@
       </section>
 
       <button id="btnRecReseed" class="btn primary">Yeni Poisson Gürültü Örneği</button>
+      <section class="panel-group">
+        <h3>Harici Sinogram (CSV)</h3>
+        <div class="action-row">
+          <label class="btn" style="text-align:center;">
+            Sinogram CSV Yükle
+            <input type="file" id="recSinoFile" accept=".csv,.txt" class="hidden" />
+          </label>
+          <button id="btnRecExportSino" class="btn">Sinogram CSV İndir</button>
+        </div>
+        <div id="recExtBanner" class="warn-box hidden">
+          <div id="recExtInfo">Harici sinogram aktif</div>
+          <button id="btnRecClearSino" class="btn" style="margin-top:6px;width:100%;">Fantom Moduna Dön</button>
+        </div>
+      </section>
     </aside>
 
     <section class="stage">
@@ -907,6 +935,6 @@
   </main>
 
   <footer class="app-footer" id="authorFooter"><span id="authorSignature">PhysForge</span><span id="authorFingerprint" class="fp-tag"></span></footer>
-  <script type="module" src="app.js?v=2.0.1"></script>
+  <script type="module" src="app.js?v=2.1.0"></script>
 </body>
 </html>

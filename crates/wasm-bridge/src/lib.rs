@@ -8,10 +8,11 @@ use phys_optical_reader::{
     AnalogGaugeConfig, GaugeTickPoint, SevenSegConfig,
 };
 use phys_reconstruction::{
-    build_phantom, evaluate_quality, forward_radon, reconstruct, ReconAlgorithm,
+    build_phantom, evaluate_quality, forward_radon, forward_radon_operator, reconstruct,
+    ReconAlgorithm, Sinogram,
 };
 use phys_signal_chain::{
-    analyze_coincidences, analyze_dead_time_and_pileup, compute_cfd_waveform,
+    analyze_coincidences, analyze_dead_time_and_pileup, compute_cfd_waveform, compute_mca_spectrum,
     compute_timing_resolution, expected_measured_rate, extract_cfd_triggers, extract_triggers,
     generate_coincident_pair_events, quantize_waveform, simulate_analog_channel, AdcParams,
     CfdParams, DeadTimeModel, DetectorParams, DiscriminatorParams, Rng, SipmEffects, TiaParams,
@@ -112,10 +113,25 @@ pub struct SignalChainMetrics {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct McaSpectrumDto {
+    pub bin_centers_mv: Vec<f64>,
+    pub counts: Vec<u32>,
+    pub fit_curve: Vec<f64>,
+    pub total_counts: usize,
+    pub peak_mean_mv: Option<f64>,
+    pub peak_sigma_mv: Option<f64>,
+    pub peak_mean_err_mv: Option<f64>,
+    pub peak_fwhm_mv: Option<f64>,
+    pub resolution_pct: Option<f64>,
+    pub fit_r2: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct SignalChainOutput {
     pub scope: ScopeWindow,
     pub histogram: HistogramData,
     pub deadtime_curve: DeadTimeCurve,
+    pub mca: McaSpectrumDto,
     pub metrics: SignalChainMetrics,
 }
 
@@ -304,6 +320,21 @@ pub fn run_signal_chain_internal(cfg: &SignalChainConfig) -> Result<SignalChainO
             .push(expected_measured_rate(r, dead_time_s, DeadTimeModel::Paralyzable) * 1.0e-6);
     }
 
+    let ch1_peaks_v: Vec<f64> = trig1.iter().map(|t| t.peak_v).collect();
+    let mca_spec = compute_mca_spectrum(&ch1_peaks_v, 44);
+    let mca_dto = McaSpectrumDto {
+        bin_centers_mv: mca_spec.bin_centers_mv,
+        counts: mca_spec.counts,
+        fit_curve: mca_spec.fit_curve,
+        total_counts: mca_spec.total_counts,
+        peak_mean_mv: mca_spec.fit.as_ref().map(|f| f.mean_mv),
+        peak_sigma_mv: mca_spec.fit.as_ref().map(|f| f.sigma_mv),
+        peak_mean_err_mv: mca_spec.fit.as_ref().map(|f| f.mean_std_err_mv),
+        peak_fwhm_mv: mca_spec.fit.as_ref().map(|f| f.fwhm_mv),
+        resolution_pct: mca_spec.fit.as_ref().map(|f| f.resolution_pct),
+        fit_r2: mca_spec.fit.as_ref().map(|f| f.r_squared),
+    };
+
     Ok(SignalChainOutput {
         scope: ScopeWindow {
             t_start_ns,
@@ -328,6 +359,7 @@ pub fn run_signal_chain_internal(cfg: &SignalChainConfig) -> Result<SignalChainO
             operating_true_mhz: dt_analysis.true_rate_hz * 1.0e-6,
             operating_measured_mhz: dt_analysis.measured_rate_hz * 1.0e-6,
         },
+        mca: mca_dto,
         metrics: SignalChainMetrics {
             analytical_noise_rms_uv: wf1.analytical_noise_rms_v * 1.0e6,
             discrete_noise_rms_uv: wf1.discrete_noise_rms_v * 1.0e6,
@@ -836,6 +868,12 @@ pub struct ReconConfigDto {
     pub grid_size: usize,
     pub preset: String,
     pub custom_phantom: Option<Vec<f64>>,
+    #[serde(default)]
+    pub custom_sinogram: Option<Vec<f64>>,
+    #[serde(default)]
+    pub custom_sinogram_angles: Option<usize>,
+    #[serde(default)]
+    pub custom_sinogram_bins: Option<usize>,
     pub num_angles: usize,
     pub max_angle_deg: f64,
     pub photon_count: f64,
@@ -858,28 +896,61 @@ pub struct ReconOutputDto {
     pub psnr_db: f64,
     pub ssim: f64,
     pub zero_photon_bins: usize,
+    pub used_external_sinogram: bool,
+    pub sinogram_residual_rmse: f64,
     pub slice_truth: Vec<f64>,
     pub slice_recon: Vec<f64>,
 }
 
 pub fn run_reconstruction_internal(cfg: &ReconConfigDto) -> Result<ReconOutputDto, String> {
     let n = cfg.grid_size.clamp(32, 96);
-    let phantom = match &cfg.custom_phantom {
-        Some(v) if v.len() == n * n => v.clone(),
-        _ => build_phantom(&cfg.preset, n),
+    let (phantom, sino, used_external_sinogram) = match (
+        &cfg.custom_sinogram,
+        cfg.custom_sinogram_angles,
+        cfg.custom_sinogram_bins,
+    ) {
+        (Some(raw), Some(na), Some(nb)) => {
+            let s = Sinogram::from_external_resampled(raw, na, nb, n, cfg.max_angle_deg)?;
+            (vec![0.0_f64; n * n], s, true)
+        }
+        _ => {
+            let p = match &cfg.custom_phantom {
+                Some(v) if v.len() == n * n => v.clone(),
+                _ => build_phantom(&cfg.preset, n),
+            };
+            let s = forward_radon(
+                &p,
+                n,
+                cfg.num_angles,
+                cfg.max_angle_deg,
+                cfg.photon_count,
+                cfg.seed,
+            );
+            (p, s, false)
+        }
     };
 
-    let sino = forward_radon(
-        &phantom,
-        n,
-        cfg.num_angles,
-        cfg.max_angle_deg,
-        cfg.photon_count,
-        cfg.seed,
-    );
     let algo = ReconAlgorithm::from_str_lossy(&cfg.algorithm);
     let recon = reconstruct(&sino, n, algo, cfg.sart_iterations, cfg.sart_relaxation);
-    let metrics = evaluate_quality(&phantom, &recon);
+    let (rmse, psnr_db, ssim) = if used_external_sinogram {
+        (0.0, 0.0, 0.0)
+    } else {
+        let m = evaluate_quality(&phantom, &recon);
+        (m.rmse, m.psnr_db, m.ssim)
+    };
+
+    let pred_sino = forward_radon_operator(&recon, n, &sino.angles_rad);
+    let sinogram_residual_rmse = if !sino.data.is_empty() {
+        let mse: f64 = pred_sino
+            .iter()
+            .zip(sino.data.iter())
+            .map(|(a, b)| (a - b).powi(2))
+            .sum::<f64>()
+            / (sino.data.len() as f64);
+        mse.sqrt()
+    } else {
+        0.0
+    };
 
     let row = cfg.slice_row.min(n - 1);
     let slice_truth = phantom[row * n..(row + 1) * n].to_vec();
@@ -892,10 +963,12 @@ pub fn run_reconstruction_internal(cfg: &ReconConfigDto) -> Result<ReconOutputDt
         phantom,
         sinogram: sino.data,
         recon,
-        rmse: metrics.rmse,
-        psnr_db: metrics.psnr_db,
-        ssim: metrics.ssim,
+        rmse,
+        psnr_db,
+        ssim,
         zero_photon_bins: sino.zero_photon_bins,
+        used_external_sinogram,
+        sinogram_residual_rmse,
         slice_truth,
         slice_recon,
     })
@@ -1127,6 +1200,9 @@ mod tests {
             grid_size: 48,
             preset: "shepp-logan".into(),
             custom_phantom: None,
+            custom_sinogram: None,
+            custom_sinogram_angles: None,
+            custom_sinogram_bins: None,
             num_angles: 60,
             max_angle_deg: 180.0,
             photon_count: 10_000.0,
@@ -1148,5 +1224,31 @@ mod tests {
         });
         assert_eq!(out.ok_count, 1);
         assert_eq!(out.error_count, 2);
+    }
+
+    #[test]
+    fn wasm_bridge_external_sinogram_reconstructs_and_reports_residual() {
+        let truth = build_phantom("shepp-logan", 48);
+        let sino = forward_radon(&truth, 48, 36, 180.0, 0.0, 7);
+        let cfg = ReconConfigDto {
+            grid_size: 48,
+            preset: "shepp-logan".into(),
+            custom_phantom: None,
+            custom_sinogram: Some(sino.data),
+            custom_sinogram_angles: Some(sino.num_angles),
+            custom_sinogram_bins: Some(sino.num_bins),
+            num_angles: 36,
+            max_angle_deg: 180.0,
+            photon_count: 0.0,
+            algorithm: "sart".into(),
+            sart_iterations: 8,
+            sart_relaxation: 0.6,
+            slice_row: 24,
+            seed: 7,
+        };
+        let out = run_reconstruction_internal(&cfg).unwrap();
+        assert!(out.used_external_sinogram);
+        assert!(out.sinogram_residual_rmse.is_finite() && out.sinogram_residual_rmse < 2.0);
+        assert_eq!(out.recon.len(), 48 * 48);
     }
 }

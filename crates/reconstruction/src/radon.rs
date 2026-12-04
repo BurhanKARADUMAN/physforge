@@ -286,3 +286,80 @@ pub fn forward_radon(
         PhysicalAttenuationConfig::synthetic_default(n),
     )
 }
+
+impl Sinogram {
+    /// Constructs a validated `Sinogram` from an external row-major matrix
+    /// (`num_angles` rows x `num_bins` detector columns), linearly resampling
+    /// each projection row to `target_bins` so FBP/SART geometry stays exact.
+    pub fn from_external_resampled(
+        raw_data: &[f64],
+        num_angles: usize,
+        num_bins: usize,
+        target_bins: usize,
+        max_angle_deg: f64,
+    ) -> Result<Self, String> {
+        if !(4..=720).contains(&num_angles) {
+            return Err(format!(
+                "Geçersiz sinogram açı sayısı: {} (4..=720 olmalı)",
+                num_angles
+            ));
+        }
+        if !(8..=2048).contains(&num_bins) {
+            return Err(format!(
+                "Geçersiz sinogram dedektör sütun sayısı: {} (8..=2048 olmalı)",
+                num_bins
+            ));
+        }
+        if raw_data.len() != num_angles * num_bins {
+            return Err(format!(
+                "Sinogram boyutu uyuşmuyor: beklenen {} ({}x{}), gelen {}",
+                num_angles * num_bins,
+                num_angles,
+                num_bins,
+                raw_data.len()
+            ));
+        }
+        if raw_data.iter().any(|v| !v.is_finite()) {
+            return Err("Harici sinogram NaN veya sonsuz değer içeriyor".to_string());
+        }
+
+        let target_bins = target_bins.clamp(16, 256);
+        let span_rad = max_angle_deg.clamp(20.0, 360.0) * PI / 180.0;
+        let angles_rad: Vec<f64> = (0..num_angles)
+            .map(|a| span_rad * (a as f64) / (num_angles as f64))
+            .collect();
+
+        let data = if num_bins == target_bins {
+            raw_data.to_vec()
+        } else {
+            let mut resampled = vec![0.0_f64; num_angles * target_bins];
+            let scale = ((num_bins - 1) as f64) / ((target_bins - 1) as f64);
+            for a in 0..num_angles {
+                let src_row = &raw_data[a * num_bins..(a + 1) * num_bins];
+                let dst_row = &mut resampled[a * target_bins..(a + 1) * target_bins];
+                for (b, slot) in dst_row.iter_mut().enumerate() {
+                    let pos = (b as f64) * scale;
+                    let i0 = (pos.floor() as usize).min(num_bins - 1);
+                    let i1 = (i0 + 1).min(num_bins - 1);
+                    let frac = pos - (i0 as f64);
+                    *slot = src_row[i0] * (1.0 - frac) + src_row[i1] * frac;
+                }
+            }
+            resampled
+        };
+
+        Ok(Self {
+            num_angles,
+            num_bins: target_bins,
+            angles_rad,
+            angular_span_rad: span_rad,
+            data,
+            zero_photon_bins: 0,
+            attenuation_config: PhysicalAttenuationConfig {
+                pixel_size_cm: 0.1,
+                max_mu_per_cm: 0.2,
+                is_synthetic_normalized: false,
+            },
+        })
+    }
+}

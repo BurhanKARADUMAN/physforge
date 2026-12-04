@@ -46,6 +46,7 @@ function renderMatrixToCanvas(canvas, data, width, height, minV, maxV, cmap, sli
 export function initReconstructionModule({ runReconstruction, runReconstructionAsync, prepCanvas, drawGrid, setStatus }) {
   const GRID = 64;
   let customPhantom = null;
+  let externalSinogram = null;
   let lastOutput = null;
   let seed = 42;
   let painting = false;
@@ -56,6 +57,48 @@ export function initReconstructionModule({ runReconstruction, runReconstructionA
     const exp = Number($("recPhotonExp").value); // 0 = gürültüsüz, 1.7..5.5 = 10^exp
     if (exp >= 5.5) return 0.0;
     return Math.pow(10, exp);
+  }
+
+
+  function parseSinogramCsv(text, filename) {
+    const lines = text
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0 && !l.startsWith("#"));
+    const rows = [];
+    for (const line of lines) {
+      const parts = line.split(/[,;\t\s]+/).filter(Boolean);
+      const nums = parts.map(Number);
+      if (nums.length >= 8 && nums.every((x) => Number.isFinite(x))) {
+        rows.push(nums);
+      }
+    }
+    if (rows.length < 4) {
+      throw new Error("CSV en az 4 açı satırı ve her satırda en az 8 sayısal sütun içermelidir.");
+    }
+    const cols = rows[0].length;
+    if (!rows.every((r) => r.length === cols)) {
+      throw new Error("CSV dikdörtgen matris olmalıdır (tüm satırlar eşit sütun sayısında).");
+    }
+    const flat = new Float64Array(rows.length * cols);
+    for (let r = 0; r < rows.length; r++) {
+      for (let c = 0; c < cols; c++) {
+        flat[r * cols + c] = rows[r][c];
+      }
+    }
+    return { data: flat, numAngles: rows.length, numBins: cols, filename };
+  }
+
+  function updateExternalBanner() {
+    const banner = $("recExtBanner");
+    const info = $("recExtInfo");
+    if (!banner || !info) return;
+    if (externalSinogram) {
+      info.textContent = `Harici CSV: ${externalSinogram.filename} (${externalSinogram.numAngles}×${externalSinogram.numBins})`;
+      banner.classList.remove("hidden");
+    } else {
+      banner.classList.add("hidden");
+    }
   }
 
   function updateReadouts() {
@@ -129,6 +172,9 @@ export function initReconstructionModule({ runReconstruction, runReconstructionA
       grid_size: GRID,
       preset: $("recPreset").value,
       custom_phantom: customPhantom ? Array.from(customPhantom) : null,
+      custom_sinogram: externalSinogram ? Array.from(externalSinogram.data) : null,
+      custom_sinogram_angles: externalSinogram ? externalSinogram.numAngles : null,
+      custom_sinogram_bins: externalSinogram ? externalSinogram.numBins : null,
       num_angles: Number($("recAngles").value),
       max_angle_deg: Number($("recSpan").value),
       photon_count: photonCountFromSlider(),
@@ -150,7 +196,7 @@ export function initReconstructionModule({ runReconstruction, runReconstructionA
       lastOutput = runReconstruction(cfg);
       elapsed = performance.now() - t0;
     }
-    if (!customPhantom) {
+    if (!customPhantom && !lastOutput.used_external_sinogram) {
       customPhantom = Float64Array.from(lastOutput.phantom);
     }
 
@@ -174,9 +220,15 @@ export function initReconstructionModule({ runReconstruction, runReconstructionA
 
     drawSliceProfile(lastOutput);
 
-    $("recMPsnr").textContent = `${lastOutput.psnr_db.toFixed(2)} dB`;
-    $("recMRmse").textContent = `RMSE: ${lastOutput.rmse.toFixed(4)}`;
-    $("recMSsim").textContent = `${lastOutput.ssim.toFixed(3)}`;
+    if (lastOutput.used_external_sinogram) {
+      $("recMPsnr").textContent = "Harici CSV";
+      $("recMRmse").textContent = `Artık RMSE: ${lastOutput.sinogram_residual_rmse.toFixed(4)}`;
+      $("recMSsim").textContent = "— (Ref. yok)";
+    } else {
+      $("recMPsnr").textContent = `${lastOutput.psnr_db.toFixed(2)} dB`;
+      $("recMRmse").textContent = `RMSE: ${lastOutput.rmse.toFixed(4)} · Sino: ${lastOutput.sinogram_residual_rmse.toFixed(3)}`;
+      $("recMSsim").textContent = `${lastOutput.ssim.toFixed(3)}`;
+    }
     $("recMSino").textContent = `Sinogram: ${lastOutput.num_angles}×${lastOutput.num_bins}`;
 
     const span = Number($("recSpan").value);
@@ -226,13 +278,58 @@ export function initReconstructionModule({ runReconstruction, runReconstructionA
   });
 
   $("recPreset").addEventListener("change", () => {
+    externalSinogram = null;
     customPhantom = null;
+    updateExternalBanner();
     runAndRender();
   });
 
   $("btnRecClearPhantom").addEventListener("click", () => {
+    externalSinogram = null;
     customPhantom = new Float64Array(GRID * GRID);
+    updateExternalBanner();
     runAndRender();
+  });
+
+  $("recSinoFile")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      externalSinogram = parseSinogramCsv(text, file.name);
+      updateExternalBanner();
+      setStatus(`Harici sinogram yüklendi: ${file.name} (${externalSinogram.numAngles}×${externalSinogram.numBins})`);
+      await runAndRender();
+    } catch (err) {
+      setStatus(`Sinogram CSV hatası: ${err.message || err}`);
+    } finally {
+      e.target.value = "";
+    }
+  });
+
+  $("btnRecClearSino")?.addEventListener("click", () => {
+    externalSinogram = null;
+    updateExternalBanner();
+    runAndRender();
+  });
+
+  $("btnRecExportSino")?.addEventListener("click", () => {
+    if (!lastOutput?.sinogram) return;
+    const rows = [
+      `# PhysForge Sinogram CSV (${lastOutput.num_angles} angles x ${lastOutput.num_bins} bins, span=${$("recSpan").value} deg)`
+    ];
+    for (let a = 0; a < lastOutput.num_angles; a++) {
+      const start = a * lastOutput.num_bins;
+      const slice = lastOutput.sinogram.slice(start, start + lastOutput.num_bins);
+      rows.push(slice.map((v) => v.toFixed(6)).join(","));
+    }
+    const blob = new Blob([rows.join("\n") + "\n"], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `physforge-sinogram-${lastOutput.num_angles}x${lastOutput.num_bins}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   });
 
   $("btnRecReseed").addEventListener("click", () => {
@@ -241,7 +338,7 @@ export function initReconstructionModule({ runReconstruction, runReconstructionA
   });
 
   document.querySelectorAll("#view-reconstruction input, #view-reconstruction select").forEach((el) => {
-    if (el.id === "recPreset") return;
+    if (el.id === "recPreset" || el.id === "recSinoFile") return;
     el.addEventListener("input", () => {
       updateReadouts();
       if (isVisible) runAndRender();

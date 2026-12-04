@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.1.0 — Live MCA Spectroscopy & External Sinogram CSV Reconstruction
+- Added `crates/signal-chain/src/mca.rs`: pulse-height MCA histogram, damped Levenberg-Marquardt Gaussian peak fit, centroid uncertainty, and energy resolution (`R = FWHM / mu`).
+- Added live MCA spectrum chart in Module 5 and automatic `V_mca` transfer to Module 6 (Uncertainty Budget).
+- Added `Sinogram::from_external_resampled` in `crates/reconstruction` for arbitrary external sinogram CSV uploads with forward-projection residual RMSE (`||Ax - y||_2`).
+- Added Sinogram CSV import/export controls in Module 4 and automated `.vsix` GitHub Release packaging on `v*` tags.
+
 ## v2.0.1 — CI-Verified Release
 - Enforced LF line endings via `.gitattributes` and LF SHA-256 checksums for Level 5 datasets.
 - Auto-resumed DAQ live stream when switching from Module 5 static capture to Module 1 optical feed.
