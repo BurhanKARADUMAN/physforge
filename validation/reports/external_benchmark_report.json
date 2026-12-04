@@ -1,0 +1,477 @@
+{
+  "evidence_class": "external_monte_carlo_derived_data",
+  "proton_gate_physics_lists": {
+    "evidence_class": "GATE/Geant4 Monte Carlo run-level summary export; not experiment or clinical dosimetry",
+    "group_count": 12,
+    "groups": {
+      "FTFP_BERT_E100MeV": {
+        "Edep_MeV_per_primary": {
+          "mean": 97.97979318154826,
+          "n": 3,
+          "sample_sd": 0.035961148491943436,
+          "sem": 0.02076217876219165,
+          "t_95_df2_ci": [
+            97.8904607364182,
+            98.06912562667831
+          ]
+        },
+        "R80_mm": {
+          "mean": 77.4038708083677,
+          "n": 3,
+          "sample_sd": 0.013723117229811786,
+          "sem": 0.007923045426752626,
+          "t_95_df2_ci": [
+            77.36978069533308,
+            77.43796092140232
+          ]
+        },
+        "falloff_80_20_mm": {
+          "mean": 1.3390844227032044,
+          "n": 3,
+          "sample_sd": 0.011572775448395864,
+          "sem": 0.006681545020402445,
+          "t_95_df2_ci": [
+            1.3103360547811447,
+            1.367832790625264
+          ]
+        }
+      },
+      "FTFP_BERT_E150MeV": {
+        "Edep_MeV_per_primary": {
+          "mean": 145.03191306548908,
+          "n": 3,
+          "sample_sd": 0.09659974848814802,
+          "sem": 0.05577189079328241,
+          "t_95_df2_ci": [
+            144.79194598731505,
+            145.2718801436631
+          ]
+        },
+        "R80_mm": {
+          "mean": 158.24133642056327,
+          "n": 3,
+          "sample_sd": 0.024692761588506196,
+          "sem": 0.014256372550159303,
+          "t_95_df2_ci": [
+            158.1799962002917,
+            158.30267664083485
+          ]
+        },
+        "falloff_80_20_mm": {
+          "mean": 2.336891332000505,
+          "n": 3,
+          "sample_sd": 0.034340296463839716,
+          "sem": 0.019826379407449416,
+          "t_95_df2_ci": [
+            2.251585306518786,
+            2.422197357482224
+          ]
+        }
+      },
+      "FTFP_BERT_E200MeV": {
+        "Edep_MeV_per_primary": {
+          "mean": 190.3880040245978,
+          "n": 3,
+          "sample_sd": 0.12358861477164772,
+          "sem": 0.07135392000718377,
+          "t_95_df2_ci": [
+            190.080992885889,
+            190.69501516330658
+          ]
+        },
+        "R80_mm": {
+          "mean": 260.53036853693385,
+          "n": 3,
+          "sample_sd": 0.016761311531547054,
+          "sem": 0.00967714772470987,
+          "t_95_df2_ci": [
+            260.48873113085835,
+            260.57200594300934
+          ]
+        },
+        "falloff_80_20_mm": {
+          "mean": 3.8081258883960345,
+          "n": 3,
+          "sample_sd": 0.027832051371890647,
+          "sem": 0.016068842351660558,
+          "t_95_df2_ci": [
+            3.7389872399851485,
+            3.8772645368069205
+          ]
+        }
+      },
+      "FTFP_BERT_E70MeV": {
+        "Edep_MeV_per_primary": {
+          "mean": 69.03164352053075,
+          "n": 3,
+          "sample_sd": 0.006363091537224233,
+          "sem": 0.003673732611894641,
+          "t_95_df2_ci": [
+            69.01583672487922,
+            69.04745031618228
+          ]
+        },
+        "R80_mm": {
+          "mean": 40.78779628154628,
+          "n": 3,
+          "sample_sd": 0.0008322261852080841,
+          "sem": 0.00048048601205654274,
+          "t_95_df2_ci": [
+            40.78572891709482,
+            40.789863645997734
+          ]
+        },
+        "falloff_80_20_mm": {
+          "mean": 1.0618508885647084,
+          "n": 3,
+          "sample_sd": 0.003552027277371275,
+          "sem": 0.002050763904759199,
+          "t_95_df2_ci": [
+            1.0530271636514927,
+            1.0706746134779241
+          ]
+        }
+      },
+      "QGSP_BIC_E100MeV": {
+        "Edep_MeV_per_primary": {
+          "mean": 97.43112363917744,
+          "n": 3,
+          "sample_sd": 0.011643984616044675,
+          "sem": 0.006722657652513254,
+          "t_95_df2_ci": [
+            97.4021983778766,
+            97.46004890047828
+          ]
+        },
+        "R80_mm": {
+          "mean": 77.40655775374306,
+          "n": 3,
+          "sample_sd": 0.010015946934981708,
+          "sem": 0.005782709659100696,
+          "t_95_df2_ci": [
+            77.38167676224205,
+            77.43143874524407
+          ]
+        },
+        "falloff_80_20_mm": {
+          "mean": 1.3437015128636887,
+          "n": 3,
+          "sample_sd": 0.007678104589924632,
+          "sem": 0.004432955751859088,
+          "t_95_df2_ci": [
+            1.3246280436963762,
+            1.3627749820310011
+          ]
+        }
+      },
+      "QGSP_BIC_E150MeV": {
+        "Edep_MeV_per_primary": {
+          "mean": 143.43808912205856,
+          "n": 3,
+          "sample_sd": 0.0929509992574986,
+          "sem": 0.05366528444276152,
+          "t_95_df2_ci": [
+            143.20718603944945,
+            143.66899220466766
+          ]
+        },
+        "R80_mm": {
+          "mean": 158.24318556229161,
+          "n": 3,
+          "sample_sd": 0.015366139115880181,
+          "sem": 0.008871644554958662,
+          "t_95_df2_ci": [
+            158.20501395662842,
+            158.2813571679548
+          ]
+        },
+        "falloff_80_20_mm": {
+          "mean": 2.3296328201042322,
+          "n": 3,
+          "sample_sd": 0.02953950133728719,
+          "sem": 0.01705463904881007,
+          "t_95_df2_ci": [
+            2.256252630843218,
+            2.4030130093652464
+          ]
+        }
+      },
+      "QGSP_BIC_E200MeV": {
+        "Edep_MeV_per_primary": {
+          "mean": 187.0875371113493,
+          "n": 3,
+          "sample_sd": 0.08354746133773261,
+          "sem": 0.04823614929344978,
+          "t_95_df2_ci": [
+            186.87999371191142,
+            187.29508051078716
+          ]
+        },
+        "R80_mm": {
+          "mean": 260.56205993264604,
+          "n": 3,
+          "sample_sd": 0.017362634105468306,
+          "sem": 0.010024321474633105,
+          "t_95_df2_ci": [
+            260.5189287584877,
+            260.6051911068044
+          ]
+        },
+        "falloff_80_20_mm": {
+          "mean": 3.7804538609560345,
+          "n": 3,
+          "sample_sd": 0.051297659246005094,
+          "sem": 0.029616717374478737,
+          "t_95_df2_ci": [
+            3.6530234110937227,
+            3.9078843108183463
+          ]
+        }
+      },
+      "QGSP_BIC_E70MeV": {
+        "Edep_MeV_per_primary": {
+          "mean": 68.81972975037091,
+          "n": 3,
+          "sample_sd": 0.012570875798361409,
+          "sem": 0.007257798526133312,
+          "t_95_df2_ci": [
+            68.7885019637293,
+            68.85095753701252
+          ]
+        },
+        "R80_mm": {
+          "mean": 40.78874941514922,
+          "n": 3,
+          "sample_sd": 0.0005799633363050258,
+          "sem": 0.0003348419883358201,
+          "t_95_df2_ci": [
+            40.78730870635402,
+            40.79019012394442
+          ]
+        },
+        "falloff_80_20_mm": {
+          "mean": 1.0657533916691737,
+          "n": 3,
+          "sample_sd": 0.0025439200354499046,
+          "sem": 0.0014687329172638848,
+          "t_95_df2_ci": [
+            1.0594339439731977,
+            1.0720728393651497
+          ]
+        }
+      },
+      "emstandard_opt3_E100MeV": {
+        "Edep_MeV_per_primary": {
+          "mean": 99.96311038879395,
+          "n": 3,
+          "sample_sd": 0.00046848470847606034,
+          "sem": 0.0002704797725498768,
+          "t_95_df2_ci": [
+            99.96194660826221,
+            99.96427416932569
+          ]
+        },
+        "R80_mm": {
+          "mean": 77.34635690896005,
+          "n": 3,
+          "sample_sd": 0.014291431824655249,
+          "sem": 0.008251162011069893,
+          "t_95_df2_ci": [
+            77.31085502420818,
+            77.38185879371191
+          ]
+        },
+        "falloff_80_20_mm": {
+          "mean": 1.3098890490008774,
+          "n": 3,
+          "sample_sd": 0.007284027540511349,
+          "sem": 0.004205435261298875,
+          "t_95_df2_ci": [
+            1.2917945214933848,
+            1.32798357650837
+          ]
+        }
+      },
+      "emstandard_opt3_E150MeV": {
+        "Edep_MeV_per_primary": {
+          "mean": 149.9727673294735,
+          "n": 3,
+          "sample_sd": 0.0003866237803590452,
+          "sem": 0.0002232173436654055,
+          "t_95_df2_ci": [
+            149.97180690276042,
+            149.97372775618658
+          ]
+        },
+        "R80_mm": {
+          "mean": 158.24871974325302,
+          "n": 3,
+          "sample_sd": 0.013998095111171657,
+          "sem": 0.008081803980576941,
+          "t_95_df2_ci": [
+            158.21394654729338,
+            158.28349293921266
+          ]
+        },
+        "falloff_80_20_mm": {
+          "mean": 2.251291344671832,
+          "n": 3,
+          "sample_sd": 0.01285844101247267,
+          "sem": 0.007423824379910021,
+          "t_95_df2_ci": [
+            2.21934920643723,
+            2.283233482906434
+          ]
+        }
+      },
+      "emstandard_opt3_E200MeV": {
+        "Edep_MeV_per_primary": {
+          "mean": 199.97588017951776,
+          "n": 3,
+          "sample_sd": 0.001399339349030868,
+          "sem": 0.0008079089498506074,
+          "t_95_df2_ci": [
+            199.97240402786917,
+            199.97935633116634
+          ]
+        },
+        "R80_mm": {
+          "mean": 260.52917679411166,
+          "n": 3,
+          "sample_sd": 0.0161700411643117,
+          "sem": 0.009335777619022689,
+          "t_95_df2_ci": [
+            260.4890081850533,
+            260.56934540317
+          ]
+        },
+        "falloff_80_20_mm": {
+          "mean": 3.700689548343538,
+          "n": 3,
+          "sample_sd": 0.018357230952000352,
+          "sem": 0.010598552231713534,
+          "t_95_df2_ci": [
+            3.655087658650648,
+            3.7462914380364274
+          ]
+        }
+      },
+      "emstandard_opt3_E70MeV": {
+        "Edep_MeV_per_primary": {
+          "mean": 69.95123346842448,
+          "n": 3,
+          "sample_sd": 0.0001643589151611358,
+          "sem": 9.489266391199663e-05,
+          "t_95_df2_ci": [
+            69.95082517824504,
+            69.95164175860391
+          ]
+        },
+        "R80_mm": {
+          "mean": 40.78105186374351,
+          "n": 3,
+          "sample_sd": 0.00046473159311892167,
+          "sem": 0.0002683129103881331,
+          "t_95_df2_ci": [
+            40.77989740646716,
+            40.782206321019856
+          ]
+        },
+        "falloff_80_20_mm": {
+          "mean": 1.0293345408302936,
+          "n": 3,
+          "sample_sd": 0.0022536061305497204,
+          "sem": 0.001301120106120272,
+          "t_95_df2_ci": [
+            1.023736272853753,
+            1.0349328088068344
+          ]
+        }
+      }
+    },
+    "interpretation": "Run-level means and across-seed sample uncertainties have been recomputed from the 36 exported rows. The t intervals describe only between-seed sampling for n=3 and exclude systematic uncertainties. R80 is a distal profile crossing, not CSDA range.",
+    "replicates_per_group": 3,
+    "run_count": 36,
+    "source_commit": "26c85c5d855f3a132cd164695ee64e091bbe9a83",
+    "source_repository": "BurhanKARADUMAN/Proton-Therapy-GATE-Simulation",
+    "status": "PASS",
+    "student_t_95_critical_df2": 4.302652729911275,
+    "total_primary_histories": 1800000,
+    "unique_seed_count": 36
+  },
+  "radiantdaq_fluorescence": {
+    "condition_totals": {
+      "OFF": {
+        "nearfull_490_520": 10433,
+        "primaries": 20000,
+        "roi_400_440": 0
+      },
+      "ON": {
+        "nearfull_490_520": 10216,
+        "primaries": 20000,
+        "roi_400_440": 327
+      }
+    },
+    "evidence_class": "GATE/Geant4 Monte Carlo event-level energy-deposition exports; not experiment",
+    "fisher_exact_two_sided_p": 1.9087277701028417e-99,
+    "interpretation": "Recounting confirms the published event-level ROI and near-full counts. The Fisher/Wilson intervals are conditional counting statistics only; they do not quantify physics-model, geometry, material, or detector-response uncertainty.",
+    "per_run": {
+      "OFF_seed8457101": {
+        "mean_edep_keV": 319.585199935741,
+        "nearfull_490_520": 5259,
+        "roi_400_440": 0,
+        "rows": 10000,
+        "unique_event_ids": 10000
+      },
+      "OFF_seed8457202": {
+        "mean_edep_keV": 316.88953036778855,
+        "nearfull_490_520": 5174,
+        "roi_400_440": 0,
+        "rows": 10000,
+        "unique_event_ids": 10000
+      },
+      "ON_seed8457101": {
+        "mean_edep_keV": 321.2447274634456,
+        "nearfull_490_520": 5164,
+        "roi_400_440": 166,
+        "rows": 10000,
+        "unique_event_ids": 10000
+      },
+      "ON_seed8457202": {
+        "mean_edep_keV": 316.96948969839735,
+        "nearfull_490_520": 5052,
+        "roi_400_440": 161,
+        "rows": 10000,
+        "unique_event_ids": 10000
+      }
+    },
+    "roi_fraction": {
+      "OFF": 0.0,
+      "ON": 0.01635
+    },
+    "source_commit": "e90015db6574586b27211953e62b5f0e64eb1d48",
+    "source_repository": "BurhanKARADUMAN/RadiantDAQ",
+    "status": "PASS",
+    "wilson_95_ci_roi_fraction": {
+      "OFF": [
+        0.0,
+        0.00019203605610462553
+      ],
+      "ON": [
+        0.01468302587941621,
+        0.018202730597653788
+      ]
+    }
+  },
+  "sha256_verified_files": {
+    "proton_gate_run_metrics": "972d4242bca2b19b49178b0420ce281ade4854a88f6727a55ce49388aa065273",
+    "radiant_off_seed8457101": "cd569387d68ec568a55264a0c2a471c7c9edcde8e935f8e520d879bd3dffe122",
+    "radiant_off_seed8457202": "e8f068be5ae6f86967d22c71d43bcaca5d6d42bb7a2c0b3385eac70efad192eb",
+    "radiant_on_seed8457101": "b6f595776907de721c291b8d231002ce4622a33b308df6cdecb2b9e75f5a271c",
+    "radiant_on_seed8457202": "aa1ab6e994d058eb68ff325c064855ea83bb5023f851bd7823ae40add8a2dd3d",
+    "radiant_run_metrics": "402de6563f3b2f3a64237c5b0c703b7ec63b8fd22a71af488245993bcd8490a7"
+  },
+  "status": "PASS",
+  "suite": "physforge_external_reference_benchmarks_2026_12",
+  "warning": "These are GATE/Geant4 simulation exports and derived run summaries, not laboratory measurements and not independent validation of the underlying Geant4 physics models."
+}

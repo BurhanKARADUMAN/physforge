@@ -1,0 +1,176 @@
+{
+  "schema_version": "1.0",
+  "suite_id": "physforge_external_reference_benchmarks_2026_12",
+  "evidence_class": "external_monte_carlo_derived_data",
+  "evidence_warning": "These are GATE/Geant4 simulation exports and derived run summaries, not laboratory measurements and not independent validation of the underlying Geant4 physics models.",
+  "datasets": {
+    "radiantdaq_fluorescence": {
+      "repository": "BurhanKARADUMAN/RadiantDAQ",
+      "source_commit": "e90015db6574586b27211953e62b5f0e64eb1d48",
+      "source_commit_date": "2026-11-15T23:32:55Z",
+      "software": "GATE 9.4 / Geant4 11.2.2",
+      "description": "Two-seed crystal-region fluorescence ON/OFF control for mono-directional 511 keV gamma histories in BGO.",
+      "license": "MIT; preserve upstream copyright and license notice when redistributing source-derived data.",
+      "limitations": [
+        "Native ROOT files and full raw GATE histories are not included in the source repository release.",
+        "No optical photon generation/collection, PDE, SiPM electronics, gain, noise, thresholding, or experimental resolution convolution is represented.",
+        "The fluorescence switch is a crystal-region override; it is not a global fluorescence-off comparison.",
+        "The 327/327 track linkage applies only to selected 400-440 keV ROI events, not all incident primaries."
+      ],
+      "reference": {
+        "primaries_per_condition": 20000,
+        "roi_low_keV_inclusive": 400.0,
+        "roi_high_keV_inclusive": 440.0,
+        "nearfull_low_keV_inclusive": 490.0,
+        "nearfull_high_keV_inclusive": 520.0,
+        "roi_events": {
+          "ON": 327,
+          "OFF": 0
+        },
+        "nearfull_events": {
+          "ON": 10216,
+          "OFF": 10433
+        },
+        "per_seed_roi_events": {
+          "8457101": {
+            "ON": 166,
+            "OFF": 0
+          },
+          "8457202": {
+            "ON": 161,
+            "OFF": 0
+          }
+        }
+      },
+      "files": [
+        {
+          "id": "radiant_on_seed8457101",
+          "source_path": "research/phase1_2/data/fluorescence_control/energy_per_primary/ON_seed8457101.csv",
+          "local_path": "validation/external-benchmarks/data/radiantdaq/ON_seed8457101.csv",
+          "sha256": "b6f595776907de721c291b8d231002ce4622a33b308df6cdecb2b9e75f5a271c",
+          "condition": "ON",
+          "seed": 8457101
+        },
+        {
+          "id": "radiant_on_seed8457202",
+          "source_path": "research/phase1_2/data/fluorescence_control/energy_per_primary/ON_seed8457202.csv",
+          "local_path": "validation/external-benchmarks/data/radiantdaq/ON_seed8457202.csv",
+          "sha256": "aa1ab6e994d058eb68ff325c064855ea83bb5023f851bd7823ae40add8a2dd3d",
+          "condition": "ON",
+          "seed": 8457202
+        },
+        {
+          "id": "radiant_off_seed8457101",
+          "source_path": "research/phase1_2/data/fluorescence_control/energy_per_primary/OFF_seed8457101.csv",
+          "local_path": "validation/external-benchmarks/data/radiantdaq/OFF_seed8457101.csv",
+          "sha256": "cd569387d68ec568a55264a0c2a471c7c9edcde8e935f8e520d879bd3dffe122",
+          "condition": "OFF",
+          "seed": 8457101
+        },
+        {
+          "id": "radiant_off_seed8457202",
+          "source_path": "research/phase1_2/data/fluorescence_control/energy_per_primary/OFF_seed8457202.csv",
+          "local_path": "validation/external-benchmarks/data/radiantdaq/OFF_seed8457202.csv",
+          "sha256": "e8f068be5ae6f86967d22c71d43bcaca5d6d42bb7a2c0b3385eac70efad192eb",
+          "condition": "OFF",
+          "seed": 8457202
+        },
+        {
+          "id": "radiant_run_metrics",
+          "source_path": "research/phase1_2/data/fluorescence_control/run_metrics.csv",
+          "local_path": "validation/external-benchmarks/data/radiantdaq/run_metrics.csv",
+          "sha256": "402de6563f3b2f3a64237c5b0c703b7ec63b8fd22a71af488245993bcd8490a7",
+          "kind": "run_summary"
+        }
+      ]
+    },
+    "proton_gate_physics_lists": {
+      "repository": "BurhanKARADUMAN/Proton-Therapy-GATE-Simulation",
+      "source_commit": "26c85c5d855f3a132cd164695ee64e091bbe9a83",
+      "source_commit_date": "2026-11-13T22:17:57Z",
+      "software": "GATE 9.4 / Geant4 11.2.2",
+      "description": "36 run-level summary exports: four incident proton energies, three physics configurations and three independently seeded replicates; 50,000 primary histories per run.",
+      "license": "No repository-level LICENSE file was found at the pinned source commit. This source is attributed to the same repository owner; do not redistribute it outside this project without confirming its licensing.",
+      "limitations": [
+        "Per-run MHD/RAW volumes, complete GATE logs and event-level secondaries are absent from the published supplement.",
+        "The dataset is a run-summary export, not raw event-level phase space or voxel data.",
+        "R80 is a distal 80-percent crossing of the scored energy-deposition profile, not CSDA range.",
+        "Only three random-seed replicates are available per group; calculated intervals exclude systematic uncertainties.",
+        "This is not clinical dosimetry or comparison against measured patient/water dose."
+      ],
+      "reference": {
+        "expected_rows": 36,
+        "primaries_per_run": 50000,
+        "replicates_per_group": 3,
+        "energies_MeV": [
+          70,
+          100,
+          150,
+          200
+        ],
+        "physics_lists": [
+          "emstandard_opt3",
+          "QGSP_BIC",
+          "FTFP_BERT"
+        ],
+        "published_mean_R80_mm": {
+          "70": {
+            "emstandard_opt3": 40.781,
+            "QGSP_BIC": 40.789,
+            "FTFP_BERT": 40.788
+          },
+          "100": {
+            "emstandard_opt3": 77.346,
+            "QGSP_BIC": 77.407,
+            "FTFP_BERT": 77.404
+          },
+          "150": {
+            "emstandard_opt3": 158.249,
+            "QGSP_BIC": 158.243,
+            "FTFP_BERT": 158.241
+          },
+          "200": {
+            "emstandard_opt3": 260.529,
+            "QGSP_BIC": 260.562,
+            "FTFP_BERT": 260.53
+          }
+        },
+        "published_mean_edep_MeV_per_primary": {
+          "70": {
+            "emstandard_opt3": 69.951,
+            "QGSP_BIC": 68.82,
+            "FTFP_BERT": 69.032
+          },
+          "100": {
+            "emstandard_opt3": 99.963,
+            "QGSP_BIC": 97.431,
+            "FTFP_BERT": 97.98
+          },
+          "150": {
+            "emstandard_opt3": 149.973,
+            "QGSP_BIC": 143.438,
+            "FTFP_BERT": 145.032
+          },
+          "200": {
+            "emstandard_opt3": 199.976,
+            "QGSP_BIC": 187.088,
+            "FTFP_BERT": 190.388
+          }
+        },
+        "published_precision_tolerance": 0.00051
+      },
+      "files": [
+        {
+          "id": "proton_gate_run_metrics",
+          "source_path": "results/gate9-physics-list-validation-1p8m/data/run_metrics.csv",
+          "local_path": "validation/external-benchmarks/data/proton_gate/run_metrics.csv",
+          "sha256": "972d4242bca2b19b49178b0420ce281ade4854a88f6727a55ce49388aa065273",
+          "kind": "run_summary",
+          "superseded_sha256_claim": "58917e8a0072024bbfda435694218cb644ab277796df6b7028bdf9263b20b5ee",
+          "git_blob_sha1": "a4948dd5df5c0a6a2dbb6c70175cacdac642a0c5",
+          "provenance_note": "The initial PhysForge manifest SHA-256 did not match the bytes at the pinned source commit. The corrected SHA-256 was computed from the downloaded 5853-byte CSV. The Git blob SHA-1 was independently matched against the file object returned by GitHub for the pinned commit."
+        }
+      ]
+    }
+  }
+}
