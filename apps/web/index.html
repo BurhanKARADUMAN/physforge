@@ -11,13 +11,13 @@
     <div class="brand">
       <span class="dot"></span>
       <strong>PhysForge</strong>
-      <span class="badge">v0.3 WASM</span>
+      <span class="badge">v0.4 WASM</span>
     </div>
     <nav class="module-tabs" aria-label="Modüller">
       <button class="tab active" data-tab="signal-chain">5. Sinyal Zinciri Labı</button>
       <button class="tab" data-tab="uncertainty">6. Hata Bütçesi</button>
       <button class="tab" data-tab="daq">3. Canlı WebSerial DAQ</button>
-      <button class="tab locked" title="Sonraki aşama">1. Optik Okuyucu</button>
+      <button class="tab" data-tab="optical">1. Optik Okuyucu</button>
       <button class="tab locked" title="Sonraki aşama">4. Ters Problem</button>
       <button class="tab locked" title="Sonraki aşama">2. LaTeX Linter</button>
     </nav>
@@ -524,6 +524,157 @@
             </div>
           </div>
           <canvas id="daqXcorrCanvas"></canvas>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== MODÜL 1: OPTİK CİHAZ OKUYUCU ==================== -->
+  <main class="layout tab-view" id="view-optical">
+    <aside class="controls">
+      <section class="panel-group">
+        <h3>Görüntü Kaynağı & Cihaz Tipi</h3>
+        <label class="field">
+          <span>Kaynak</span>
+          <select id="optSource">
+            <option value="virtual">Sanal Eski Lab Cihazı (Gerçek Piksel OCR)</option>
+            <option value="camera">Canlı Web Kamerası (WebRTC)</option>
+          </select>
+        </label>
+
+        <div id="optCameraPanel" class="sub-group hidden">
+          <button id="btnOptCamera" class="btn primary">Kamerayı Başlat</button>
+          <small class="hint">Cihaz ekranını mavi ROI çerçevesinin içine hizalayın.</small>
+        </div>
+
+        <label class="field">
+          <span>Okuma Modu</span>
+          <select id="optMode">
+            <option value="seven-seg">7-Segment Dijital Ekran (Multimetre / Vakum)</option>
+            <option value="analog">Analog İbreli Gösterge (Manometre / Ampermetre)</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Ölçüm Birimi</span>
+          <select id="optUnit">
+            <option value="V" selected>V</option>
+            <option value="mV">mV</option>
+            <option value="mA">mA</option>
+            <option value="Pa">Pa</option>
+            <option value="K">K</option>
+            <option value="Ohm">Ohm</option>
+          </select>
+        </label>
+
+        <label class="slider-field">
+          <div><span>Sanal Kamera Gürültüsü / Titreşim</span><output id="outOptNoise">12%</output></div>
+          <input type="range" id="optCamNoise" min="0" max="40" step="2" value="12" />
+        </label>
+      </section>
+
+      <section class="panel-group" id="optSevenSegPanel">
+        <h3>7-Segment ROI Kalibrasyonu</h3>
+        <label class="field">
+          <span>Ekran Polaritesi</span>
+          <select id="optPolarity">
+            <option value="bright" selected>Koyu Zemin / Parlak LED-VFD</option>
+            <option value="dark">Açık Zemin / Koyu LCD</option>
+          </select>
+        </label>
+        <label class="slider-field">
+          <div><span>Basamak Sayısı</span><output id="outOptDigits">4</output></div>
+          <input type="range" id="optDigits" min="2" max="6" step="1" value="4" />
+        </label>
+        <label class="slider-field">
+          <div><span>Ondalık Basamak (Çözünürlük)</span><output id="outOptDec">2</output></div>
+          <input type="range" id="optDecimals" min="0" max="3" step="1" value="2" />
+        </label>
+        <label class="slider-field">
+          <div><span>ROI X</span><output id="outOptRoiX">76 px</output></div>
+          <input type="range" id="optRoiX" min="0" max="240" step="2" value="76" />
+        </label>
+        <label class="slider-field">
+          <div><span>ROI Y</span><output id="outOptRoiY">82 px</output></div>
+          <input type="range" id="optRoiY" min="0" max="160" step="2" value="82" />
+        </label>
+        <label class="slider-field">
+          <div><span>ROI Genişlik</span><output id="outOptRoiW">328 px</output></div>
+          <input type="range" id="optRoiW" min="80" max="440" step="4" value="328" />
+        </label>
+        <label class="slider-field">
+          <div><span>ROI Yükseklik</span><output id="outOptRoiH">116 px</output></div>
+          <input type="range" id="optRoiH" min="40" max="220" step="4" value="116" />
+        </label>
+      </section>
+
+      <section class="panel-group hidden" id="optAnalogPanel">
+        <h3>Analog Kadran Skalası (135°–405°)</h3>
+        <div class="action-row">
+          <label class="field">
+            <span>Skala Min</span>
+            <input type="number" id="optValMin" value="0" step="any" />
+          </label>
+          <label class="field">
+            <span>Skala Max</span>
+            <input type="number" id="optValMax" value="100" step="any" />
+          </label>
+        </div>
+      </section>
+
+      <div class="action-row">
+        <button id="btnOptRecord" class="btn">CSV Kaydı Başlat</button>
+        <button id="btnOptClear" class="btn">Grafiği Temizle</button>
+      </div>
+      <button id="btnOptSendToBudget" class="btn primary">Son Ölçümü 6. Hata Bütçesi'ne Aktar →</button>
+    </aside>
+
+    <section class="stage">
+      <div class="metrics-grid">
+        <article class="metric-card">
+          <span class="label">Canlı Optik Okuma</span>
+          <strong id="optMValue">—</strong>
+          <small id="optMTrue">—</small>
+        </article>
+        <article class="metric-card">
+          <span class="label">Birleşik Belirsizlik (±1σ)</span>
+          <strong id="optMSigma">—</strong>
+          <small id="optMSigmaSplit">Tip-B / Tip-A: —</small>
+        </article>
+        <article class="metric-card">
+          <span class="label">Çözümleme Güveni</span>
+          <strong id="optMConf">—</strong>
+          <small id="optMSamples">Kayıtlı Nokta: 0</small>
+        </article>
+        <article class="metric-card">
+          <span class="label">Algoritma & Gecikme</span>
+          <strong id="optMType">—</strong>
+          <small id="optMTime">—</small>
+        </article>
+      </div>
+
+      <div class="bottom-charts">
+        <article class="chart-card">
+          <div class="card-header">
+            <div>
+              <h2>Canlı Kamera / Cihaz ROI Görünümü</h2>
+              <span class="subtitle">Ham RGBA pikselleri doğrudan Rust WASM optik çözücüye aktarılır</span>
+            </div>
+          </div>
+          <canvas id="optPreviewCanvas" style="width:100%; height:auto; aspect-ratio: 480 / 280; border-radius:6px;"></canvas>
+        </article>
+
+        <article class="chart-card">
+          <div class="card-header">
+            <div>
+              <h2>Zaman Damgalı Ölçüm & ±1σ Belirsizlik Bandı</h2>
+              <span class="subtitle">Çözünürlük (Tip-B) + Görsel Titreşim (Tip-A) birleşik hata zarfı</span>
+            </div>
+            <div class="legend">
+              <span class="lg ch1">Okuma ± 1σ</span>
+            </div>
+          </div>
+          <canvas id="optChartCanvas" style="height:280px;"></canvas>
         </article>
       </div>
     </section>

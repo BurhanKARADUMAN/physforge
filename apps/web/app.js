@@ -2,8 +2,10 @@ import init, {
   run_signal_chain_sim,
   run_uncertainty_graph,
   process_daq_frame,
+  read_optical_frame,
 } from "./pkg/phys_wasm_bridge.js";
 import { initDaqModule } from "./modules/daq.js";
+import { initOpticalModule } from "./modules/optical.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -13,6 +15,7 @@ let seed = 2026;
 let lastSignalOutput = null;
 let lastUncertaintyOutput = null;
 let daqController = null;
+let opticalController = null;
 
 function setStatus(text, isError = false) {
   const el = $("statusText");
@@ -341,7 +344,7 @@ const UNIT_OPTIONS = [
   "1", "counts", "m", "cm", "mm", "um", "nm",
   "s", "ms", "us", "ns", "kg", "g",
   "Hz", "kHz", "MHz", "V", "mV", "A", "mA",
-  "Ohm", "kOhm", "F", "nF", "pF", "K", "eV", "keV", "MeV"
+  "Ohm", "kOhm", "F", "nF", "pF", "K", "Pa", "eV", "keV", "MeV"
 ];
 
 const UNCERTAINTY_PRESETS = {
@@ -694,8 +697,8 @@ function drawBudgetBars(output) {
     ctx.textAlign = "right";
     ctx.fillText(item.label, pad.left - 8, cy + 4);
 
-    ctx.fillStyle = item.kind === "cancel" ? "#080c12" : "#cbd5e1";
     if (item.pct < 0 && bw > 56) {
+      ctx.fillStyle = "#080c12";
       ctx.textAlign = "left";
       ctx.fillText(`${item.pct.toFixed(1)}%`, bx + 6, cy + 4);
     } else {
@@ -856,6 +859,8 @@ function switchTab(tabId) {
   });
 
   if (daqController) daqController.setVisible(tabId === "daq");
+  if (opticalController) opticalController.setVisible(tabId === "optical");
+
   if (tabId === "signal-chain") runAndRenderSignal();
   else if (tabId === "uncertainty") runAndRenderUncertainty();
 }
@@ -865,12 +870,35 @@ async function boot() {
     await init();
     updateSignalReadouts();
     renderUncertaintyEditors();
+
     daqController = initDaqModule({
       processDaqFrame: process_daq_frame,
       prepCanvas,
       drawGrid,
       setStatus,
     });
+
+    opticalController = initOpticalModule({
+      readOpticalFrame: read_optical_frame,
+      prepCanvas,
+      drawGrid,
+      setStatus,
+      onSendToUncertainty(measurement) {
+        const existing = uState.inputs.find((i) => i.name === measurement.name);
+        if (existing) {
+          existing.value = measurement.value;
+          existing.uncertainty = measurement.uncertainty;
+          existing.unit = measurement.unit;
+        } else {
+          uState.inputs.push(measurement);
+          uState.script = `${uState.script}\n# Optik ölçümden aktarıldı: ${measurement.name}`;
+        }
+        renderUncertaintyEditors();
+        switchTab("uncertainty");
+        setStatus(`Optik okuma (${measurement.name} = ${measurement.value} ± ${measurement.uncertainty}) 6. sekmeye aktarıldı`);
+      },
+    });
+
     runAndRenderSignal();
 
     document.querySelectorAll(".tab[data-tab]").forEach((btn) => {
@@ -945,6 +973,8 @@ async function boot() {
         drawMcChart(lastUncertaintyOutput);
       } else if (activeTab === "daq" && daqController) {
         daqController.redraw();
+      } else if (activeTab === "optical" && opticalController) {
+        opticalController.redraw();
       }
     });
   } catch (err) {

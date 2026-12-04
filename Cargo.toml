@@ -5,6 +5,7 @@ members = [
     "crates/signal-chain",
     "crates/uncertainty-graph",
     "crates/daq-dsp",
+    "crates/optical-reader",
     "crates/wasm-bridge",
 ]
 
