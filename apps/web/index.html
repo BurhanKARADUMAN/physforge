@@ -4,14 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PhysForge — Açık Kaynak Fizik Çalışma Tezgâhı</title>
-  <link rel="stylesheet" href="styles.css?v=1.2" />
+  <link rel="stylesheet" href="styles.css?v=2.0" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
       <span class="dot"></span>
       <strong>PhysForge</strong>
-      <span class="badge">v1.2 WASM</span>
+      <span class="badge">v2.0 WASM</span>
     </div>
     <nav class="module-tabs" aria-label="Modüller">
       <button class="tab active" data-tab="signal-chain">5. Sinyal Zinciri Labı</button>
@@ -124,6 +124,8 @@
         <button id="btnNextEvent" class="btn primary">Sonraki Eşzamanlılık</button>
         <button id="btnReseed" class="btn">Yeni Tohum (Seed)</button>
       </div>
+      <button id="btnSigSendBudget" class="btn primary">Δt &amp; Hızı 6. Hata Bütçesi'ne Aktar →</button>
+      <button id="btnSigSendDaq" class="btn">Ch1/Ch2 Dalga Formunu 3. DAQ'ta İncele →</button>
     </aside>
 
     <section class="stage">
@@ -336,6 +338,8 @@
           <select id="daqSourceMode">
             <option value="virtual">Sanal STM32 / Demo Akışı</option>
             <option value="webserial">Gerçek USB / WebSerial (UART)</option>
+            <option value="optical">1. Optik Okuyucu Canlı Akışı</option>
+            <option value="signal-chain">5. Sinyal Zinciri Dalga Formu</option>
           </select>
         </label>
         <label class="slider-field">
@@ -449,6 +453,7 @@
           <input type="file" id="daqImportFile" accept=".json" class="hidden" />
         </label>
       </div>
+      <button id="btnDaqSendBudget" class="btn primary">DAQ Ölçümünü 6. Hata Bütçesi'ne Aktar →</button>
     </aside>
 
     <section class="stage">
@@ -625,6 +630,7 @@
         <button id="btnOptClear" class="btn">Grafiği Temizle</button>
       </div>
       <button id="btnOptSendToBudget" class="btn primary">Son Ölçümü 6. Hata Bütçesi'ne Aktar →</button>
+      <button id="btnOptStreamDaq" class="btn">Canlı Akışı 3. DAQ DSP'ye Gönder →</button>
     </aside>
 
     <section class="stage">
@@ -901,6 +907,6 @@
   </main>
 
   <footer class="app-footer" id="authorFooter"><span id="authorSignature">PhysForge</span><span id="authorFingerprint" class="fp-tag"></span></footer>
-  <script type="module" src="app.js?v=1.2.1"></script>
+  <script type="module" src="app.js?v=2.0"></script>
 </body>
 </html>

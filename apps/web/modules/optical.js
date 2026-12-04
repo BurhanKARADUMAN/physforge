@@ -1,3 +1,4 @@
+import { publish, subscribe, CHANNELS } from "./bus.js";
 const $ = (id) => document.getElementById(id);
 
 const SEG_SHAPES = [
@@ -42,6 +43,7 @@ export function initOpticalModule({ readOpticalFrame, prepCanvas, drawGrid, setS
 
   let mediaStream = null;
   let isVisible = false;
+  let streamToDaq = false;
   let animId = null;
   let lastFrameTs = 0;
   let startTimeMs = performance.now();
@@ -432,6 +434,7 @@ export function initOpticalModule({ readOpticalFrame, prepCanvas, drawGrid, setS
     const unit = $("optUnit").value;
     if (res.value !== null && Number.isFinite(res.value)) {
       history.push({ t_s: tSec, val: res.value, sigma: res.total_sigma, conf: res.confidence });
+      publish(CHANNELS.OPTICAL_STREAM_SAMPLE, { value: res.value, sigma: res.total_sigma, t_s: tSec, unit });
       if (history.length > 160) history.shift();
 
       if (recording) {
@@ -463,7 +466,7 @@ export function initOpticalModule({ readOpticalFrame, prepCanvas, drawGrid, setS
   }
 
   function loop(ts) {
-    if (!isVisible) {
+    if (!isVisible && !streamToDaq) {
       animId = null;
       return;
     }
@@ -524,6 +527,23 @@ export function initOpticalModule({ readOpticalFrame, prepCanvas, drawGrid, setS
       uncertainty: Number(Math.max(1e-5, lastResult.total_sigma).toFixed(5)),
       unit: $("optUnit").value,
     });
+  });
+
+  subscribe("optical:stream-control", ({ enabled }) => {
+    streamToDaq = Boolean(enabled);
+    if (streamToDaq && !animId) {
+      lastFrameTs = 0;
+      animId = requestAnimationFrame(loop);
+    }
+  });
+
+  $("btnOptStreamDaq")?.addEventListener("click", () => {
+    streamToDaq = true;
+    if (!animId) {
+      lastFrameTs = 0;
+      animId = requestAnimationFrame(loop);
+    }
+    publish(CHANNELS.NAVIGATE_TAB, { tab: "daq", daqSource: "optical" });
   });
 
   document.querySelectorAll("#view-optical input, #view-optical select").forEach((el) => {

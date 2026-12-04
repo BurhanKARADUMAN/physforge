@@ -1,3 +1,5 @@
+import { publish, subscribe, CHANNELS } from "./bus.js";
+
 const $ = (id) => document.getElementById(id);
 
 export function initDaqModule({ processDaqFrame, prepCanvas, drawGrid, setStatus }) {
@@ -445,12 +447,69 @@ export function initDaqModule({ processDaqFrame, prepCanvas, drawGrid, setStatus
   updateReadouts();
 
   // Olay dinleyicileri
-  $("daqSourceMode").addEventListener("change", async () => {
-    sourceMode = $("daqSourceMode").value;
-    if (sourceMode === "virtual" && serialPort) {
+  async function setSourceMode(mode) {
+    sourceMode = mode;
+    if ($("daqSourceMode")) $("daqSourceMode").value = mode;
+    if (sourceMode !== "webserial" && serialPort) {
       await disconnectWebSerial();
     }
+    publish("optical:stream-control", { enabled: sourceMode === "optical" });
     updateReadouts();
+  }
+
+  subscribe(CHANNELS.OPTICAL_STREAM_SAMPLE, (sample) => {
+    if (sourceMode === "optical" && running && sample && Number.isFinite(sample.value)) {
+      pushSample(sample.value, Number.isFinite(sample.sigma) ? sample.sigma : 0.0);
+    }
+  });
+
+  subscribe(CHANNELS.DAQ_INJECT_WAVEFORM, ({ ch1, ch2, label }) => {
+    if (!Array.isArray(ch1) || ch1.length < 2) return;
+    const nIn = ch1.length;
+    for (let i = 0; i < BUF_LEN; i++) {
+      const pos = (i / (BUF_LEN - 1)) * (nIn - 1);
+      const i0 = Math.floor(pos);
+      const i1 = Math.min(nIn - 1, i0 + 1);
+      const frac = pos - i0;
+      ch1Buf[i] = ch1[i0] * (1 - frac) + ch1[i1] * frac;
+      const b2 = Array.isArray(ch2) && ch2.length === nIn ? ch2 : ch1;
+      ch2Buf[i] = b2[i0] * (1 - frac) + b2[i1] * frac;
+    }
+    setSourceMode("signal-chain");
+    running = false;
+    if ($("btnDaqPause")) $("btnDaqPause").textContent = "Devam Et";
+    processAndDraw();
+    if (label) setStatus(`${label} → 3. DAQ DSP tamponuna aktarıldı`);
+  });
+
+  $("daqSourceMode").addEventListener("change", async () => {
+    await setSourceMode($("daqSourceMode").value);
+  });
+
+  $("btnDaqSendBudget")?.addEventListener("click", () => {
+    if (!lastOutput) return;
+    const fs = Number($("daqFs").value) || 1000;
+    const df = fs / BUF_LEN;
+    const items = [
+      {
+        name: "V_daq",
+        value: Number(lastOutput.ch1_stats.mean.toFixed(5)),
+        uncertainty: Number(Math.max(1e-5, lastOutput.ch1_stats.rms_ac).toFixed(5)),
+        unit: "V",
+        distribution: "normal",
+      },
+      {
+        name: "f_daq",
+        value: Number(lastOutput.ch1_peak_freq_hz.toFixed(3)),
+        uncertainty: Number(Math.max(0.01, df / Math.sqrt(12)).toFixed(4)),
+        unit: "Hz",
+        distribution: "uniform",
+      },
+    ];
+    publish(CHANNELS.UNCERTAINTY_INJECT, {
+      items,
+      note: `Modül 3 (DAQ DSP) ölçümü 6. Hata Bütçesi'ne aktarıldı (V_daq, f_daq)`,
+    });
   });
 
   $("btnConnectSerial").addEventListener("click", async () => {
@@ -535,6 +594,7 @@ export function initDaqModule({ processDaqFrame, prepCanvas, drawGrid, setStatus
   });
 
   return {
+    setSourceMode,
     setVisible(visible) {
       isVisible = visible;
       if (visible && !animId) {

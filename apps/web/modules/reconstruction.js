@@ -43,7 +43,7 @@ function renderMatrixToCanvas(canvas, data, width, height, minV, maxV, cmap, sli
   }
 }
 
-export function initReconstructionModule({ runReconstruction, prepCanvas, drawGrid, setStatus }) {
+export function initReconstructionModule({ runReconstruction, runReconstructionAsync, prepCanvas, drawGrid, setStatus }) {
   const GRID = 64;
   let customPhantom = null;
   let lastOutput = null;
@@ -123,8 +123,7 @@ export function initReconstructionModule({ runReconstruction, prepCanvas, drawGr
     }
   }
 
-  function runAndRender() {
-    const t0 = performance.now();
+  async function runAndRender() {
     const sliceRow = Number($("recSlice").value);
     const cfg = {
       grid_size: GRID,
@@ -140,11 +139,20 @@ export function initReconstructionModule({ runReconstruction, prepCanvas, drawGr
       seed: BigInt(seed),
     };
 
-    lastOutput = runReconstruction(cfg);
+    let elapsed = 0;
+    if (runReconstructionAsync) {
+      const res = await runReconstructionAsync(cfg);
+      if (res.stale) return;
+      lastOutput = res.result;
+      elapsed = res.elapsedMs;
+    } else {
+      const t0 = performance.now();
+      lastOutput = runReconstruction(cfg);
+      elapsed = performance.now() - t0;
+    }
     if (!customPhantom) {
       customPhantom = Float64Array.from(lastOutput.phantom);
     }
-    const elapsed = performance.now() - t0;
 
     const cmap = $("recColormap").value;
     renderMatrixToCanvas($("recPhantomCanvas"), lastOutput.phantom, GRID, GRID, 0.0, 1.0, cmap, sliceRow);

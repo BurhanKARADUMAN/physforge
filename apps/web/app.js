@@ -14,6 +14,10 @@ import { initReconstructionModule } from "./modules/reconstruction.js";
 import { initLatexLinterModule } from "./modules/latex_linter.js";
 import { initI18n, t } from "./modules/i18n.js";
 import { mountEmbeddedProvenance } from "./modules/provenance.js";
+import { createComputeClient } from "./modules/worker_client.js";
+import { publish, subscribe, CHANNELS } from "./modules/bus.js";
+
+let computeClient = null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -354,16 +358,33 @@ function renderSignalMetrics(m) {
   $("mCorrected").textContent = matchInfo ? `${matchInfo} · ${rateInfo}` : `Düzeltilmiş: ${rateInfo}`;
 }
 
-function runAndRenderSignal() {
-  const t0 = performance.now();
-  lastSignalOutput = run_signal_chain_sim(readSignalConfig());
-  const elapsed = performance.now() - t0;
-
-  renderSignalMetrics(lastSignalOutput.metrics);
-  drawScope(lastSignalOutput);
-  drawHistogram(lastSignalOutput);
-  drawDeadTimeCurve(lastSignalOutput);
-  setStatus(`WASM hazır · ${elapsed.toFixed(1)} ms`);
+async function runAndRenderSignal() {
+  const cfg = readSignalConfig();
+  try {
+    let out;
+    let elapsed;
+    let engine = "WASM";
+    if (computeClient) {
+      const res = await computeClient.callLatest("signal", "run_signal_chain_sim", cfg);
+      if (res.stale) return;
+      out = res.result;
+      elapsed = res.elapsedMs;
+      engine = res.viaWorker ? "Worker WASM" : "WASM";
+    } else {
+      const t0 = performance.now();
+      out = run_signal_chain_sim(cfg);
+      elapsed = performance.now() - t0;
+    }
+    lastSignalOutput = out;
+    publish(CHANNELS.SIGNAL_RESULT, out);
+    renderSignalMetrics(lastSignalOutput.metrics);
+    drawScope(lastSignalOutput);
+    drawHistogram(lastSignalOutput);
+    drawDeadTimeCurve(lastSignalOutput);
+    setStatus(`${engine} hazır · ${elapsed.toFixed(1)} ms`);
+  } catch (err) {
+    setStatus(`Simülasyon hatası: ${err}`);
+  }
 }
 
 // ============================================================================
@@ -879,12 +900,11 @@ function renderUncertaintyMetrics(out) {
   $("uLatexPreview").textContent = out.latex_table;
 }
 
-function runAndRenderUncertainty() {
+async function runAndRenderUncertainty() {
   uState.script = $("uScript").value;
   const errBox = $("uErrorBox");
 
   try {
-    const t0 = performance.now();
     const cfg = {
       inputs: uState.inputs.map((i) => ({ ...i, distribution: i.distribution || "normal" })),
       correlations: uState.correlations,
@@ -892,19 +912,61 @@ function runAndRenderUncertainty() {
       mc_samples: Math.max(100, Math.min(500000, Math.round(Number($("uMcSamples").value) || 20000))),
       seed: BigInt(seed),
     };
-    lastUncertaintyOutput = run_uncertainty_graph(cfg);
-    const elapsed = performance.now() - t0;
+    let out;
+    let elapsed;
+    let engine = "WASM";
+    if (computeClient) {
+      const res = await computeClient.callLatest("uncertainty", "run_uncertainty_graph", cfg);
+      if (res.stale) return;
+      out = res.result;
+      elapsed = res.elapsedMs;
+      engine = res.viaWorker ? "Worker WASM" : "WASM";
+    } else {
+      const t0 = performance.now();
+      out = run_uncertainty_graph(cfg);
+      elapsed = performance.now() - t0;
+    }
+    lastUncertaintyOutput = out;
 
     errBox.classList.add("hidden");
     renderUncertaintyMetrics(lastUncertaintyOutput);
     drawDag(lastUncertaintyOutput);
     drawBudgetBars(lastUncertaintyOutput);
     drawMcChart(lastUncertaintyOutput);
-    setStatus(`WASM hazır · ${elapsed.toFixed(1)} ms`);
+    setStatus(`${engine} hazır · ${elapsed.toFixed(1)} ms`);
   } catch (err) {
     errBox.textContent = String(err);
     errBox.classList.remove("hidden");
   }
+}
+
+function injectToUncertainty(items, note) {
+  const list = Array.isArray(items) ? items : [items];
+  for (const m of list) {
+    if (!m || !m.name || !Number.isFinite(m.value)) continue;
+    const existing = uState.inputs.find((i) => i.name === m.name);
+    if (existing) {
+      existing.value = m.value;
+      existing.uncertainty = m.uncertainty;
+      existing.unit = m.unit;
+      existing.distribution = m.distribution || existing.distribution || "normal";
+    } else {
+      uState.inputs.push({
+        name: m.name,
+        value: m.value,
+        uncertainty: m.uncertainty,
+        unit: m.unit,
+        distribution: m.distribution || "normal",
+      });
+    }
+  }
+  if (note && !uState.script.includes(note)) {
+    uState.script = `${uState.script}
+# ${note}`;
+  }
+  renderUncertaintyEditors();
+  switchTab("uncertainty");
+  if (note) setStatus(note);
 }
 
 // ============================================================================
@@ -943,6 +1005,23 @@ async function boot() {
     updateSignalReadouts();
     renderUncertaintyEditors();
 
+    computeClient = createComputeClient({
+      run_signal_chain_sim,
+      run_uncertainty_graph,
+      run_reconstruction,
+    });
+
+    subscribe(CHANNELS.UNCERTAINTY_INJECT, ({ items, note }) => {
+      injectToUncertainty(items, note);
+    });
+
+    subscribe(CHANNELS.NAVIGATE_TAB, ({ tab, daqSource }) => {
+      if (daqSource && daqController?.setSourceMode) {
+        daqController.setSourceMode(daqSource);
+      }
+      if (tab) switchTab(tab);
+    });
+
     daqController = initDaqModule({
       processDaqFrame: process_daq_frame,
       prepCanvas,
@@ -956,23 +1035,16 @@ async function boot() {
       drawGrid,
       setStatus,
       onSendToUncertainty(measurement) {
-        const existing = uState.inputs.find((i) => i.name === measurement.name);
-        if (existing) {
-          existing.value = measurement.value;
-          existing.uncertainty = measurement.uncertainty;
-          existing.unit = measurement.unit;
-        } else {
-          uState.inputs.push(measurement);
-          uState.script = `${uState.script}\n# Optik ölçümden aktarıldı: ${measurement.name}`;
-        }
-        renderUncertaintyEditors();
-        switchTab("uncertainty");
-        setStatus(`Optik okuma (${measurement.name} = ${measurement.value} ± ${measurement.uncertainty}) 6. sekmeye aktarıldı`);
+        injectToUncertainty(
+          [measurement],
+          `Optik okuma (${measurement.name} = ${measurement.value} ± ${measurement.uncertainty} ${measurement.unit}) 6. sekmeye aktarıldı`
+        );
       },
     });
 
     reconController = initReconstructionModule({
       runReconstruction: run_reconstruction,
+      runReconstructionAsync: (cfg) => computeClient.callLatest("recon", "run_reconstruction", cfg),
       prepCanvas,
       drawGrid,
       setStatus,
@@ -1004,6 +1076,48 @@ async function boot() {
       seed = Math.floor(Math.random() * 100000) + 1;
       focusIndex = 0;
       runAndRenderSignal();
+    });
+
+    $("btnSigSendBudget")?.addEventListener("click", () => {
+      if (!lastSignalOutput?.metrics) return;
+      const m = lastSignalOutput.metrics;
+      const items = [];
+      if (m.mean_dt_ns !== null && m.std_dt_ns !== null) {
+        items.push({
+          name: "dt_coinc",
+          value: Number(m.mean_dt_ns.toFixed(4)),
+          uncertainty: Number(Math.max(1e-4, m.std_dt_ns).toFixed(4)),
+          unit: "ns",
+          distribution: "normal",
+        });
+      }
+      if (m.corrected_rate_khz !== null && Number.isFinite(m.corrected_rate_khz)) {
+        const relSigma = 1.0 / Math.sqrt(Math.max(1, m.ch1_triggers));
+        items.push({
+          name: "R_corr",
+          value: Number(m.corrected_rate_khz.toFixed(3)),
+          uncertainty: Number(Math.max(1e-3, m.corrected_rate_khz * relSigma).toFixed(3)),
+          unit: "kHz",
+          distribution: "normal",
+        });
+      }
+      if (items.length > 0) {
+        publish(CHANNELS.UNCERTAINTY_INJECT, {
+          items,
+          note: `Modül 5 (Sinyal Zinciri) ölçümü 6. Hata Bütçesi'ne aktarıldı (${items.map((x) => x.name).join(", ")})`,
+        });
+      }
+    });
+
+    $("btnSigSendDaq")?.addEventListener("click", () => {
+      if (!lastSignalOutput?.scope) return;
+      const s = lastSignalOutput.scope;
+      publish(CHANNELS.DAQ_INJECT_WAVEFORM, {
+        ch1: s.ch1_mv.map((v) => v * 1e-3),
+        ch2: s.ch2_mv.map((v) => v * 1e-3),
+        label: "Modül 5 (1 GS/s Sinyal Zinciri)",
+      });
+      switchTab("daq");
     });
 
     $("uPreset").addEventListener("change", () => {

@@ -237,6 +237,12 @@ const TR_TO_EN = {
   "Dağılım": "Dist.",
   "Doğrusal olmayan kalibrasyon noktaları": "Nonlinear tick calibration points",
   "Açı:Değer (örn. 135:1, 270:10, 405:100)": "Angle:Value (e.g. 135:1, 270:10, 405:100)",
+  "Δt & Hızı 6. Hata Bütçesi'ne Aktar →": "Send Δt & Rate to 6. Error Budget →",
+  "Ch1/Ch2 Dalga Formunu 3. DAQ'ta İncele →": "Inspect Ch1/Ch2 Waveforms in 3. DAQ →",
+  "DAQ Ölçümünü 6. Hata Bütçesi'ne Aktar →": "Send DAQ Measurement to 6. Error Budget →",
+  "Canlı Akışı 3. DAQ DSP'ye Gönder →": "Stream Live to 3. DAQ DSP →",
+  "1. Optik Okuyucu Canlı Akışı": "1. Optical Reader Live Stream",
+  "5. Sinyal Zinciri Dalga Formu": "5. Signal Chain Waveform",
 };
 
 const originalTextMap = new WeakMap();

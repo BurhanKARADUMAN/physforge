@@ -18,6 +18,9 @@ test("apps/web contains all 6 module files and provenance attribution", () => {
     "apps/web/modules/optical.js",
     "apps/web/modules/provenance.js",
     "apps/web/modules/reconstruction.js",
+    "apps/web/worker.js",
+    "apps/web/modules/worker_client.js",
+    "apps/web/modules/bus.js",
   ];
   for (const rel of required) {
     assert.ok(fs.existsSync(path.join(rootDir, rel)), `Missing web file: ${rel}`);
