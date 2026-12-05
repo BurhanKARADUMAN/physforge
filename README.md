@@ -4,7 +4,7 @@
 
 Created by **Burhan Karaduman** — Department of Physics, Middle East Technical University (ODTÜ / METU).
 
-**Live Workbench (GitHub Pages):** `https://burhankaraduman.github.io/physforge/`
+**Live Workbench (GitHub Pages):** [https://burhankaraduman.github.io/physforge/](https://burhankaraduman.github.io/physforge/)
 
 ## Modules (6 Integrated Workbenches)
 
