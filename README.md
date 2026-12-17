@@ -6,6 +6,8 @@ Created by **Burhan Karaduman** — Department of Physics, Middle East Technical
 
 **Live Workbench (GitHub Pages):** [https://burhankaraduman.github.io/physforge/](https://burhankaraduman.github.io/physforge/)
 
+**Related project:** [DetForge Studio](https://github.com/BurhanKARADUMAN/detforge-studio): desktop workbench for simulating particle detectors together with their readout electronics. [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25344485.svg)](https://doi.org/10.5281/zenodo.25344485)
+
 ## Modules (6 Integrated Workbenches)
 
 | # | Module | Crate | Key Capabilities |
